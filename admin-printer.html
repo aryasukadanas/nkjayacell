@@ -317,8 +317,12 @@
             const transferField = (label, value) => transferReceiptField(label, value).map(text => add(text));
             const value = aliases => receiptFieldValue(headers, values, aliases, panelData);
             const id = value(['ID TRANSAKSI', 'ID TRX', 'ID']);
-            const date = value(['TANGGAL', 'WAKTU', 'DATE']);
             const status = String(statusOverride || value(['STATUS', 'STATUS TRANSAKSI'])).trim();
+            const originalDate = value(['TANGGAL', 'WAKTU', 'DATE']);
+            const successDate = normalizeTransferStatus(status) === 'SUKSES'
+                ? value(['WAKTU SUKSES', 'TANGGAL SUKSES'])
+                : '';
+            const date = successDate || originalDate;
             const product = source === 'TRANSFER'
                 ? value(['PRODUK/BANK', 'BANK', 'BANK TUJUAN'])
                 : value(['PRODUK', 'NAMA PRODUK', 'KETERANGAN']);
