@@ -249,6 +249,37 @@
         </button>
     </div>
 
+    <div id="kyc-section" class="hidden space-y-4" aria-live="polite">
+        <p class="text-[10px] font-black text-blue-500 uppercase tracking-widest">Identitas Pengirim (Wajib)</p>
+
+        <div class="relative flex items-center bg-transparent rounded-2xl border-2 border-gray-300 focus-within:border-blue-500 transition-all h-[58px] px-4">
+            <label for="namaPengirim" class="absolute left-4 -top-3 px-2 bg-white text-[10px] font-black text-gray-400 uppercase tracking-widest pointer-events-none">Nama Lengkap sesuai KTP</label>
+            <input type="text" id="namaPengirim" name="namaPengirim" autocomplete="name" placeholder="NAMA LENGKAP SESUAI KTP"
+                   class="w-full h-full bg-transparent text-sm font-black text-gray-700 placeholder:text-gray-300 border-0 outline-none ring-0 focus:ring-0">
+        </div>
+
+        <div>
+            <div id="nikPengirim-wrap" class="relative flex items-center bg-transparent rounded-2xl border-2 border-gray-300 focus-within:border-blue-500 transition-all h-[58px] px-4">
+                <label for="nikPengirim" class="absolute left-4 -top-3 px-2 bg-white text-[10px] font-black text-gray-400 uppercase tracking-widest pointer-events-none">NIK KTP (16 Digit)</label>
+                <input type="text" id="nikPengirim" name="nikPengirim" inputmode="numeric" maxlength="16" pattern="[0-9]{16}" autocomplete="off" placeholder="MASUKKAN 16 DIGIT NIK"
+                       class="w-full h-full bg-transparent text-sm font-black text-gray-700 placeholder:text-gray-300 border-0 outline-none ring-0 focus:ring-0">
+            </div>
+            <p id="nikStatus" class="text-[10px] font-bold mt-1.5 ml-2" aria-live="polite"></p>
+        </div>
+
+        <div class="relative flex items-center bg-transparent rounded-2xl border-2 border-gray-300 focus-within:border-blue-500 transition-all h-[58px] px-4">
+            <label for="hpPengirim" class="absolute left-4 -top-3 px-2 bg-white text-[10px] font-black text-gray-400 uppercase tracking-widest pointer-events-none">No. HP / WhatsApp</label>
+            <input type="tel" id="hpPengirim" name="hpPengirim" inputmode="tel" autocomplete="tel" placeholder="NO. HP / WHATSAPP"
+                   class="w-full h-full bg-transparent text-sm font-black text-gray-700 placeholder:text-gray-300 border-0 outline-none ring-0 focus:ring-0">
+        </div>
+
+        <div class="relative flex items-center bg-transparent rounded-2xl border-2 border-gray-300 focus-within:border-blue-500 transition-all h-[58px] px-4">
+            <label for="tujuanTransaksi" class="absolute left-4 -top-3 px-2 bg-white text-[10px] font-black text-gray-400 uppercase tracking-widest pointer-events-none">Keperluan Transfer</label>
+            <input type="text" id="tujuanTransaksi" name="tujuanTransaksi" placeholder="KEPERLUAN TRANSFER"
+                   class="w-full h-full bg-transparent text-sm font-black text-gray-700 placeholder:text-gray-300 border-0 outline-none ring-0 focus:ring-0">
+        </div>
+    </div>
+
     <div class="relative flex items-center bg-transparent rounded-2xl border-2 border-gray-300 focus-within:border-blue-500 transition-all h-[58px] px-4">
         <label for="catatan-transfer" class="absolute left-4 -top-3 px-2 bg-white text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5 pointer-events-none">
             <i class="fas fa-comment-alt text-blue-500 text-[10px]"></i> Catatan Pesan Penerima (Opsional)
@@ -448,11 +479,14 @@
             <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
                 <i class="fas fa-mobile-screen-button text-3xl"></i>
             </div>
-            <h2 id="install-required-title" class="text-xl font-black text-slate-900">Simpan halaman web untuk melanjutkan</h2>
-            <p class="mt-2 text-sm leading-relaxed text-slate-600">Halaman transfer hanya dapat digunakan melalui web NK JAYA CELL yang sudah tersimpan.</p>
-            <p id="install-required-help" class="mt-4 rounded-xl bg-slate-50 p-3 text-left text-xs leading-relaxed text-slate-600" aria-live="polite">Tekan tombol di bawah untuk untuk menyimpan web. Jika tidak ada respon, petunjuk pemyimpanan akan ditampilkan.</p>
+            <h2 id="install-required-title" class="text-xl font-black text-slate-900">Instal aplikasi atau lanjutkan di browser</h2>
+            <p class="mt-2 text-sm leading-relaxed text-slate-600">Instal aplikasi agar mudah dibuka kembali, atau lanjutkan menggunakan browser ini.</p>
+            <p id="install-required-help" class="mt-4 rounded-xl bg-slate-50 p-3 text-left text-xs leading-relaxed text-slate-600" aria-live="polite">Tekan tombol di bawah untuk menyimpan web. Jika tidak ada respons, petunjuk pemasangan akan ditampilkan.</p>
             <button id="install-required-action" type="button" class="mt-4 w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-black text-white shadow-lg active:scale-95">
                 <i class="fas fa-download mr-2"></i>Simpan Halaman Web
+            </button>
+            <button id="install-required-continue" type="button" class="mt-3 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-700 active:scale-95">
+                Lanjutkan di browser
             </button>
             <button id="install-required-check" type="button" class="mt-3 text-xs font-bold text-slate-500 underline">
                 Sudah simpan? Periksa kembali
@@ -493,6 +527,7 @@
             const installGate = document.getElementById('install-required');
             const installHelp = document.getElementById('install-required-help');
             const installAction = document.getElementById('install-required-action');
+            const installContinue = document.getElementById('install-required-continue');
             const installCheck = document.getElementById('install-required-check');
             let deferredInstallPrompt = null;
 
@@ -517,11 +552,16 @@
                 }
             }
 
-            if (isInstalled()) {
+            if (isInstalled() || sessionStorage.getItem('nk_continue_in_browser') === '1') {
                 closeInstallGate();
             } else {
                 document.body.classList.add('overflow-hidden');
             }
+
+            installContinue.addEventListener('click', function () {
+                sessionStorage.setItem('nk_continue_in_browser', '1');
+                closeInstallGate();
+            });
 
             window.addEventListener('beforeinstallprompt', function (event) {
                 event.preventDefault();
@@ -584,7 +624,7 @@
     <!-- [REFACTOR] Pastikan config.js dimuat SEBELUM transfer.js -->
     <script src="config.js?v=20261012-catatan-struk"></script>
     <!-- [STANDALONE] Hapus script.js karena transfer.js sudah mandiri -->
-    <script src="transfer.js?v=20261012-catatan-struk"></script>
+    <script src="transfer.js?v=20261203-kyc"></script>
 
 </body>
 </html>
