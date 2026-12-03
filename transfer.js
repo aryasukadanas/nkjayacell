@@ -332,6 +332,11 @@ function bulatkanNominalTransfer(nominal) {
     return Math.ceil(nominal / 1000) * 1000;
 }
 
+function minimalNominalTransfer(bank) {
+    const bankNormalized = String(bank || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return ['DANA', 'GOPAY', 'SHOPEEPAY'].includes(bankNormalized) ? 1000 : 10000;
+}
+
 function validasiStrukturNIK(nik) {
     if (!/^\d{16}$/.test(nik)) {
         return { valid: false, message: 'NIK harus terdiri dari 16 digit angka.' };
@@ -520,7 +525,7 @@ function hitungTotal() {
     const norekBersih = norekValue.replace(/\s+/g, '');
 
     if (elRincianContainer) {
-        if (bankDipilih && norekBersih.length >= 5 && nominal >= 10000) {
+        if (bankDipilih && norekBersih.length >= 5 && nominal >= minimalNominalTransfer(bankDipilih)) {
             elRincianContainer.classList.remove('hidden');
             elRincianContainer.classList.add('rincian-muncul');
         } else {
@@ -812,6 +817,7 @@ async function prosesTransfer() {
     
     const nominalRaw = nominalEl ? nominalEl.value.replace(/\./g, '') : "0";
     const nominal = bulatkanNominalTransfer(parseInt(nominalRaw) || 0);
+    const minimumNominal = minimalNominalTransfer(bank);
     if (nominalEl) nominalEl.value = formatRibuan(nominal.toString());
     sinkronkanKycTransfer(nominal);
     const admin = hitungAdminSpesifik();
@@ -825,8 +831,8 @@ async function prosesTransfer() {
     if (norekTanpaSpasi.length < 5) {
         pesanError.push("No. Rekening Tujuan harus diisi (minimal 5 digit).");
     }
-    if (nominal < 10000) {
-        pesanError.push("Jumlah kirim minimal Rp 10.000.");
+    if (nominal < minimumNominal) {
+        pesanError.push(`Jumlah kirim minimal Rp ${minimumNominal.toLocaleString('id-ID')}.`);
     }
 
     if (pesanError.length > 0) {
@@ -1313,7 +1319,7 @@ async function simpanKeSpreadsheet(idTransaksi, namaFinalDariForm, catatanPesanP
     // Gunakan nama final yang dilempar dari fungsi pemroses utama
     const namaPemilik = namaFinalDariForm || "PELANGGAN BARU";
 
-    if (!bank || norekBersih.length < 5 || nominal < 10000) return; 
+    if (!bank || norekBersih.length < 5 || nominal < minimalNominalTransfer(bank)) return;
 
     // [FIX] Gunakan FormData untuk mengirim data ke e.parameter di Apps Script
     const formData = new FormData();
