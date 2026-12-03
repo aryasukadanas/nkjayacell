@@ -851,16 +851,47 @@ function openStandalonePrinter(record = null, test = false) {
     if (record?.id) {
         url.searchParams.set('id', String(record.id));
         url.searchParams.set('source', record.source === 'TRANSFER' ? 'TRANSFER' : 'ARSIP');
+        url.searchParams.set('panel', '1');
     } else if (test) {
         url.searchParams.set('test', '1');
     } else {
         url.searchParams.delete('id');
         url.searchParams.delete('source');
+        url.searchParams.delete('panel');
         url.searchParams.delete('test');
     }
-    const printerWindow = window.open(url.href, '_blank');
+
+    let printerWindow = null;
+    let handshakeTimeout;
+    const receiptData = record?.id ? {
+        type: 'NKJC_PRINTER_RECEIPT',
+        id: String(record.id),
+        source: record.source === 'TRANSFER' ? 'TRANSFER' : 'ARSIP',
+        status: record.status,
+        fields: record.fields.map(field => ({ label: field.label, value: field.value })),
+        token: record.tokenReceipt || null
+    } : null;
+    const handlePrinterReady = event => {
+        const data = event.data;
+        if (!printerWindow || event.source !== printerWindow || !receiptData
+            || data?.type !== 'NKJC_PRINTER_READY'
+            || normalizeHeader(data.id) !== normalizeHeader(receiptData.id)
+            || data.source !== receiptData.source) return;
+        printerWindow.postMessage(receiptData, url.origin);
+        window.removeEventListener('message', handlePrinterReady);
+        window.clearTimeout(handshakeTimeout);
+    };
+    if (receiptData) window.addEventListener('message', handlePrinterReady);
+    printerWindow = window.open(url.href, '_blank');
     if (!printerWindow) {
+        window.removeEventListener('message', handlePrinterReady);
         window.alert('Tab web printer diblokir browser. Izinkan pop-up untuk panel admin lalu coba lagi.');
+        return;
+    }
+    if (receiptData) {
+        handshakeTimeout = window.setTimeout(() => {
+            window.removeEventListener('message', handlePrinterReady);
+        }, 15000);
     }
 }
 
