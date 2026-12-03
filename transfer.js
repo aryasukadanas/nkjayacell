@@ -7,6 +7,7 @@ let databaseAdminBank = [];
 let databasePelangganSheet = []; // Menampung data nama pemilik rekening dari spreadsheet
 let databaseArsip = []; // [NEW] Menampung data status transaksi dari sheet arsip
 let databaseArsipHeaders = [];
+let focusAfterAlert = null;
 const BATAS_KYC_TRANSFER = 2000000;
 const fallbackBankList = [
     'ALLO BANK', 'BCA', 'BLU BCA', 'BNI', 'BRI', 'BSI', 'DANA', 'GOPAY',
@@ -437,8 +438,7 @@ function ambilIdentitasPengirim(nominal) {
 
     for (const [input, message] of fields) {
         if (!input || !input.value.trim()) {
-            alert(message);
-            if (input) input.focus();
+            showAlert('IDENTITAS PENGIRIM WAJIB', 'DATA KYC BELUM LENGKAP!', [message], false, input);
             return null;
         }
     }
@@ -446,8 +446,13 @@ function ambilIdentitasPengirim(nominal) {
     const nikValue = nik.value.trim();
     const nikValidation = validasiStrukturNIK(nikValue);
     if (!nikValidation.valid) {
-        alert(`NIK KTP tidak valid: ${nikValidation.message}`);
-        nik.focus();
+        showAlert(
+            'IDENTITAS PENGIRIM TIDAK VALID',
+            'PERIKSA KEMBALI NIK KTP!',
+            [nikValidation.message],
+            false,
+            nik
+        );
         return null;
     }
 
@@ -738,12 +743,13 @@ function konfirmasiBersihkanRiwayat() {
  * @param {string} header - Judul di dalam kotak peringatan.
  * @param {string[]} listItems - Array berisi pesan-pesan yang akan ditampilkan sebagai daftar.
  */
-function showAlert(title, header, listItems, isDeleteConfirmation = false) {
+function showAlert(title, header, listItems, isDeleteConfirmation = false, focusTarget = null) {
     // [ANIMASI] Logika untuk memunculkan modal dengan animasi
     const modal = document.getElementById('customModal');
     const modalTitle = modal.querySelector('.modal-title');
     const alertHeader = modal.querySelector('.alert-header span');
     const alertList = modal.querySelector('.alert-list');
+    focusAfterAlert = focusTarget;
 
     if (modalTitle) modalTitle.innerText = title;
     if (alertHeader) alertHeader.innerText = header;
@@ -782,6 +788,9 @@ function closeAlert() {
     modal.classList.remove('is-open');
     modal.style.setProperty('transition', 'none', 'important');
     modal.style.setProperty('opacity', '0', 'important');
+    const target = focusAfterAlert;
+    focusAfterAlert = null;
+    if (target) window.setTimeout(() => target.focus(), 0);
 }
 
 /**
