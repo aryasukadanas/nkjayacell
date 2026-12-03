@@ -7,6 +7,7 @@ let databaseAdminBank = [];
 let databasePelangganSheet = []; // Menampung data nama pemilik rekening dari spreadsheet
 let databaseArsip = []; // [NEW] Menampung data status transaksi dari sheet arsip
 let databaseArsipHeaders = [];
+const BATAS_KYC_TRANSFER = 2000000;
 const fallbackBankList = [
     'ALLO BANK', 'BCA', 'BLU BCA', 'BNI', 'BRI', 'BSI', 'DANA', 'GOPAY',
     'JAGO', 'JENIUS', 'LINKAJA', 'MANDIRI', 'NEOBANK', 'OVO', 'SEABANK', 'SHOPEEPAY'
@@ -330,6 +331,134 @@ function bulatkanNominalTransfer(nominal) {
     return Math.ceil(nominal / 1000) * 1000;
 }
 
+function validasiStrukturNIK(nik) {
+    if (!/^\d{16}$/.test(nik)) {
+        return { valid: false, message: 'NIK harus terdiri dari 16 digit angka.' };
+    }
+    if (/^(\d)\1{15}$/.test(nik)) {
+        return { valid: false, message: 'NIK tidak boleh berisi digit yang sama semua.' };
+    }
+
+    const provinsi = Number(nik.slice(0, 2));
+    if (provinsi < 11 || provinsi > 96) {
+        return { valid: false, message: 'Kode provinsi NIK harus antara 11 sampai 96.' };
+    }
+    if (nik.slice(2, 4) === '00') {
+        return { valid: false, message: 'Kode kabupaten/kota NIK tidak boleh 00.' };
+    }
+    if (nik.slice(4, 6) === '00') {
+        return { valid: false, message: 'Kode kecamatan NIK tidak boleh 00.' };
+    }
+
+    let tanggalLahir = Number(nik.slice(6, 8));
+    if (tanggalLahir > 40) tanggalLahir -= 40;
+    if (tanggalLahir < 1 || tanggalLahir > 31) {
+        return { valid: false, message: 'Tanggal lahir pada NIK tidak valid.' };
+    }
+
+    const bulanLahir = Number(nik.slice(8, 10));
+    if (bulanLahir < 1 || bulanLahir > 12) {
+        return { valid: false, message: 'Bulan lahir pada NIK tidak valid.' };
+    }
+    if (nik.slice(12, 16) === '0000') {
+        return { valid: false, message: 'Nomor urut NIK tidak boleh 0000.' };
+    }
+
+    return { valid: true, message: 'Struktur NIK valid.' };
+}
+
+function tampilkanStatusNIK() {
+    const nikInput = document.getElementById('nikPengirim');
+    const nikStatus = document.getElementById('nikStatus');
+    const nikWrapper = document.getElementById('nikPengirim-wrap');
+    if (!nikInput || !nikStatus || !nikWrapper) return;
+
+    const nik = nikInput.value;
+    let state;
+    if (nik.length < 16) {
+        state = {
+            textClass: 'text-yellow-600',
+            border: '#facc15',
+            message: `NIK ${nik.length}/16 digit.`
+        };
+    } else {
+        const validation = validasiStrukturNIK(nik);
+        state = validation.valid
+            ? { textClass: 'text-green-600', border: '#22c55e', message: validation.message }
+            : { textClass: 'text-red-600', border: '#ef4444', message: validation.message };
+    }
+
+    nikWrapper.style.borderColor = state.border;
+    nikStatus.classList.remove('text-yellow-600', 'text-green-600', 'text-red-600');
+    nikStatus.classList.add(state.textClass);
+    nikStatus.textContent = state.message;
+}
+
+function sinkronkanKycTransfer(nominal) {
+    const section = document.getElementById('kyc-section');
+    if (!section) return;
+
+    const diwajibkan = nominal >= BATAS_KYC_TRANSFER;
+    section.classList.toggle('hidden', !diwajibkan);
+    ['namaPengirim', 'nikPengirim', 'hpPengirim', 'tujuanTransaksi'].forEach(id => {
+        const input = document.getElementById(id);
+        if (!input) return;
+        input.required = diwajibkan;
+        if (!diwajibkan) input.value = '';
+    });
+
+    if (diwajibkan) {
+        tampilkanStatusNIK();
+        return;
+    }
+
+    const nikStatus = document.getElementById('nikStatus');
+    const nikWrapper = document.getElementById('nikPengirim-wrap');
+    if (nikStatus) {
+        nikStatus.textContent = '';
+        nikStatus.classList.remove('text-yellow-600', 'text-green-600', 'text-red-600');
+    }
+    if (nikWrapper) nikWrapper.style.borderColor = '';
+}
+
+function ambilIdentitasPengirim(nominal) {
+    if (nominal < BATAS_KYC_TRANSFER) return null;
+
+    const nama = document.getElementById('namaPengirim');
+    const nik = document.getElementById('nikPengirim');
+    const hp = document.getElementById('hpPengirim');
+    const tujuan = document.getElementById('tujuanTransaksi');
+    const fields = [
+        [nama, 'Nama lengkap sesuai KTP wajib diisi.'],
+        [nik, 'NIK KTP wajib diisi.'],
+        [hp, 'No. HP/WhatsApp pengirim wajib diisi.'],
+        [tujuan, 'Keperluan transfer wajib diisi.']
+    ];
+
+    for (const [input, message] of fields) {
+        if (!input || !input.value.trim()) {
+            alert(message);
+            if (input) input.focus();
+            return null;
+        }
+    }
+
+    const nikValue = nik.value.trim();
+    const nikValidation = validasiStrukturNIK(nikValue);
+    if (!nikValidation.valid) {
+        alert(`NIK KTP tidak valid: ${nikValidation.message}`);
+        nik.focus();
+        return null;
+    }
+
+    return {
+        nama: nama.value.trim(),
+        nik: nikValue,
+        hp: hp.value.trim(),
+        tujuan: tujuan.value.trim()
+    };
+}
+
 /**
  * Menghitung biaya admin secara otomatis berdasarkan Bank & Nominal
  */
@@ -356,6 +485,7 @@ function hitungTotal() {
     const inputNominal = document.getElementById('nominal-transfer')?.value || "0";
     const nominalRaw = inputNominal.replace(/\./g, '');
     const nominal = bulatkanNominalTransfer(parseInt(nominalRaw) || 0);
+    sinkronkanKycTransfer(nominal);
     
     const admin = hitungAdminSpesifik();
     const total = nominal + admin;
@@ -674,6 +804,7 @@ async function prosesTransfer() {
     const nominalRaw = nominalEl ? nominalEl.value.replace(/\./g, '') : "0";
     const nominal = bulatkanNominalTransfer(parseInt(nominalRaw) || 0);
     if (nominalEl) nominalEl.value = formatRibuan(nominal.toString());
+    sinkronkanKycTransfer(nominal);
     const admin = hitungAdminSpesifik();
     const total = nominal + admin;
 
@@ -693,6 +824,9 @@ async function prosesTransfer() {
         showAlert("VERIFIKASI GAGAL", "DATA BELUM LENGKAP!", pesanError);
         return;
     }
+
+    const identitasPengirim = ambilIdentitasPengirim(nominal);
+    if (nominal >= BATAS_KYC_TRANSFER && !identitasPengirim) return;
 
     // Tentukan nama pemilik akhir yang akan dipakai
     let namaPemilik = namaPelangganEl ? namaPelangganEl.innerText : "PELANGGAN BARU";
@@ -729,6 +863,7 @@ Halo Admin, saya ingin melakukan transfer dengan rincian berikut:
 •💳*No. Rekening* : \`${norekTanpaSpasi}\`
 •👤*Nama Pemilik* : *${namaPemilik}*
 ${catatan ? `•📝*Catatan Pesan Penerima* : ${catatan}\n` : ''}
+${identitasPengirim ? `🪪 *IDENTITAS PENGIRIM*\n• Nama Pengirim : ${identitasPengirim.nama}\n• NIK : \`${identitasPengirim.nik}\`\n• No. HP Pengirim : ${identitasPengirim.hp}\n• Keperluan Transfer : ${identitasPengirim.tujuan}\n\n` : ''}
 
 💵 *RINCIAN BIAYA*
 •💰*Nominal* : Rp ${nominal.toLocaleString('id-ID')}
@@ -740,7 +875,7 @@ ${catatan ? `•📝*Catatan Pesan Penerima* : ${catatan}\n` : ''}
 _Mohon segera diproses ya, terima kasih!_ 🙏✨`;
     
     // Simpan ke Google Sheets di latar belakang agar WhatsApp terbuka tanpa menunggu server.
-    simpanKeSpreadsheet(idTransaksi, namaPemilik, catatan).catch(error => {
+    simpanKeSpreadsheet(idTransaksi, namaPemilik, catatan, identitasPengirim).catch(error => {
         console.error("Gagal menyimpan transfer ke Google Sheets:", error);
     });
     simpanKeRiwayat(idTransaksi, bank, norekDenganSpasi, namaPemilik, nominal, admin, catatan);
@@ -1151,7 +1286,7 @@ function copyToClipboard(button, text) {
 /**
  * Fungsi Rekam Data Transaksi ke Google Sheets
  */
-async function simpanKeSpreadsheet(idTransaksi, namaFinalDariForm, catatanPesanPenerima) {
+async function simpanKeSpreadsheet(idTransaksi, namaFinalDariForm, catatanPesanPenerima, identitasPengirim = null) {
     const bankEl = document.getElementById('bank-tujuan');
     const norekEl = document.getElementById('no-rekening');
     const nominalEl = document.getElementById('nominal-transfer');
@@ -1184,6 +1319,12 @@ async function simpanKeSpreadsheet(idTransaksi, namaFinalDariForm, catatanPesanP
     formData.append('admin', admin); // Sesuai dengan e.parameter.admin
     formData.append('total', totalBayar); // Sesuai dengan e.parameter.total
     formData.append('catatan', catatan);
+    if (nominal >= BATAS_KYC_TRANSFER && identitasPengirim) {
+        formData.append('nama_pengirim', identitasPengirim.nama);
+        formData.append('nik_pengirim', identitasPengirim.nik);
+        formData.append('hp_pengirim', identitasPengirim.hp);
+        formData.append('tujuan_transaksi', identitasPengirim.tujuan);
+    }
 
     try {
         // [FIX] Hapus 'mode: no-cors' agar bisa menerima respons dari Apps Script
@@ -1367,6 +1508,15 @@ document.addEventListener('DOMContentLoaded', () => {
             hitungTotal();
         });
     }
+
+    const elNikPengirim = document.getElementById('nikPengirim');
+    if (elNikPengirim) {
+        elNikPengirim.addEventListener('input', function() {
+            this.value = this.value.replace(/\D/g, '').slice(0, 16);
+            tampilkanStatusNIK();
+        });
+    }
+    sinkronkanKycTransfer(0);
 
     const elCatatan = document.getElementById('catatan-transfer');
     if (elCatatan) {
