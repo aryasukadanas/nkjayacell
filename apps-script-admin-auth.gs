@@ -112,7 +112,7 @@ function saveProductOrder(data) {
   }
 }
 
-function updateAdminTransactionStatus(token, source, transactionId, status) {
+function updateAdminTransactionStatus(token, source, transactionId, status, deviceLocalDateTime) {
   if (!readAdminSession_(token)) throw new Error('Sesi admin tidak valid atau telah kedaluwarsa.');
 
   const requestedSource = String(source || '').trim().toUpperCase();
@@ -122,10 +122,10 @@ function updateAdminTransactionStatus(token, source, transactionId, status) {
 
   const normalizedStatus = String(status || '').trim().toUpperCase();
   const sheetStatus = {
-    PROSES: 'pending',
-    SUKSES: 'sukses',
-    GAGAL: 'gagal',
-    REFUND: 'refund'
+    PROSES: 'PROSES',
+    SUKSES: 'SUKSES',
+    GAGAL: 'GAGAL',
+    REFUND: 'REFUND'
   }[normalizedStatus];
   if (!sheetStatus) {
     throw new Error('Status transaksi tidak valid.');
@@ -161,7 +161,37 @@ function updateAdminTransactionStatus(token, source, transactionId, status) {
     if (!matchingRows.length) throw new Error(`Transaksi ${transactionId} tidak ditemukan di sheet "${sheetName}". Muat ulang data.`);
     if (matchingRows.length > 1) throw new Error(`ID ${transactionId} muncul lebih dari sekali di sheet "${sheetName}"; status tidak diubah untuk menghindari salah transaksi.`);
 
-    sheet.getRange(matchingRows[0], statusColumn + 1).setValue(sheetStatus);
+    const rowNumber = matchingRows[0];
+    const previousStatus = String(values[rowNumber - 1][statusColumn] || '').trim().toUpperCase();
+    const shouldSaveSuccessTime = normalizedStatus === 'SUKSES' && !/SUKSES|LUNAS|BERHASIL/.test(previousStatus);
+    let successTime = '';
+    if (shouldSaveSuccessTime) {
+      successTime = String(deviceLocalDateTime || '').trim();
+      const timeParts = successTime.match(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2}):(\d{2})(?: (?:WIB|WITA|WIT|(?:GMT|UTC)(?:[+-]\d{1,2}(?::\d{2})?)?|[A-Z]{2,5}))?$/);
+      if (!timeParts) throw new Error('Waktu lokal perangkat tidak valid. Muat ulang panel admin lalu coba lagi.');
+      const [, dayText, monthText, yearText, hourText, minuteText, secondText] = timeParts;
+      const day = Number(dayText);
+      const month = Number(monthText);
+      const year = Number(yearText);
+      const hour = Number(hourText);
+      const minute = Number(minuteText);
+      const second = Number(secondText);
+      const lastDay = month >= 1 && month <= 12 ? new Date(Date.UTC(year, month, 0)).getUTCDate() : 0;
+      if (year < 1000 || day < 1 || day > lastDay || hour > 23 || minute > 59 || second > 59) {
+        throw new Error('Waktu lokal perangkat tidak valid. Muat ulang panel admin lalu coba lagi.');
+      }
+    }
+
+    const statusCell = sheet.getRange(rowNumber, statusColumn + 1);
+    statusCell.setValue(adminSheetStatusValue_(statusCell, sheetStatus, previousStatus));
+    if (shouldSaveSuccessTime) {
+      let successTimeColumn = headers.indexOf('WAKTUSUKSES');
+      if (successTimeColumn < 0) {
+        successTimeColumn = sheet.getLastColumn();
+        sheet.getRange(1, successTimeColumn + 1).setValue('WAKTU SUKSES');
+      }
+      sheet.getRange(rowNumber, successTimeColumn + 1).setValue(successTime);
+    }
     SpreadsheetApp.flush();
     return { source: requestedSource, id: String(transactionId), status: normalizedStatus };
   } finally {
@@ -180,6 +210,31 @@ function normalizeAdminHeader_(value) {
     .replace(/[\u0300-\u036f]/g, '')
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '');
+}
+
+function adminSheetStatusValue_(statusCell, normalizedStatus, previousStatus) {
+  const validation = statusCell.getDataValidation();
+  if (validation) {
+    const criteriaType = validation.getCriteriaType();
+    const criteriaValues = validation.getCriteriaValues();
+    let allowedValues = [];
+
+    if (criteriaType === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) {
+      allowedValues = criteriaValues[0] || [];
+    } else if (criteriaType === SpreadsheetApp.DataValidationCriteria.VALUE_IN_RANGE && criteriaValues[0]) {
+      allowedValues = criteriaValues[0].getDisplayValues().flat();
+    }
+
+    if (allowedValues.length) {
+      const matchingValue = allowedValues.find(value => normalizeAdminHeader_(value) === normalizedStatus);
+      if (matchingValue !== undefined) return matchingValue;
+      throw new Error(`Status ${normalizedStatus} tidak tersedia pada pilihan validasi sel.`);
+    }
+  }
+
+  return previousStatus && previousStatus === previousStatus.toLowerCase()
+    ? normalizedStatus.toLowerCase()
+    : normalizedStatus;
 }
 
 function readAdminSession_(token) {
