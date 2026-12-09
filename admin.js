@@ -492,9 +492,10 @@ function renderRows() {
 
 async function saveTransactionStatus(record, select) {
     const status = select.value;
+    const statusChangedAt = status === 'SUKSES' ? formatDeviceLocalDateTime(new Date()) : '';
     select.disabled = true;
     try {
-        await callAdminApi('updateAdminTransactionStatus', getAdminSession(), record.source, record.id, status);
+        await callAdminApi('updateAdminTransactionStatus', getAdminSession(), record.source, record.id, status, statusChangedAt);
         await loadTransactions();
     } catch (error) {
         console.error('Gagal memperbarui status transaksi di Google Sheets:', error);
@@ -502,6 +503,32 @@ async function saveTransactionStatus(record, select) {
         select.disabled = false;
         renderRows();
     }
+}
+
+function formatDeviceLocalDateTime(date) {
+    const pad = value => String(value).padStart(2, '0');
+    return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())} ${getDeviceTimeZoneLabel(date)}`;
+}
+
+function getDeviceTimeZoneLabel(date) {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    const indonesiaTimeZones = {
+        'Asia/Jakarta': 'WIB',
+        'Asia/Pontianak': 'WIB',
+        'Asia/Makassar': 'WITA',
+        'Asia/Ujung_Pandang': 'WITA',
+        'Asia/Jayapura': 'WIT'
+    };
+    if (indonesiaTimeZones[timeZone]) return indonesiaTimeZones[timeZone];
+    const timeZonePart = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' })
+        .formatToParts(date)
+        .find(part => part.type === 'timeZoneName');
+    if (timeZonePart?.value) return timeZonePart.value;
+
+    const offset = -date.getTimezoneOffset();
+    const sign = offset >= 0 ? '+' : '-';
+    const absoluteOffset = Math.abs(offset);
+    return `UTC${sign}${String(Math.floor(absoluteOffset / 60)).padStart(2, '0')}:${String(absoluteOffset % 60).padStart(2, '0')}`;
 }
 
 function renderReport() {
@@ -707,21 +734,42 @@ function openTokenReceiptEdit(record) {
     elements.tokenEditDialog.showModal();
 }
 
-function saveTokenReceiptEdit(event) {
+async function saveTokenReceiptEdit(event) {
     event.preventDefault();
     if (!activeTokenEdit) return;
     const edits = readTokenReceiptEdits();
     const edit = {};
     elements.tokenEditForm.querySelectorAll('[name]').forEach(input => { edit[input.name] = input.value; });
-    edits[activeTokenEdit.id] = edit;
+    const serial = edit.serial.trim();
+    delete edit.serial;
     try {
+        await callAdminApi('saveAdminTokenNumber', getAdminSession(), activeTokenEdit.id, serial);
+    } catch (error) {
+        console.error('Nomor token tidak dapat disimpan ke Google Sheets:', error);
+        window.alert(`Nomor token tidak berhasil disimpan ke Google Sheets: ${error.message}`);
+        return;
+    }
+
+    try {
+        if (Object.keys(edit).length) edits[activeTokenEdit.id] = edit;
+        else delete edits[activeTokenEdit.id];
         localStorage.setItem(TOKEN_EDIT_STORAGE_KEY, JSON.stringify(edits));
-        activeTokenEdit.tokenReceipt = buildTokenReceiptData(activeTokenEdit, transactions.filter(item => item.source === 'ARSIP')).token;
+    } catch (error) {
+        console.error('Detail struk token lainnya tidak dapat disimpan lokal:', error);
+        window.alert(`Nomor token berhasil disimpan ke Google Sheets, tetapi detail struk lainnya tidak dapat disimpan lokal: ${error.message}`);
+    }
+
+    try {
+        activeTokenEdit.tokenReceipt = {
+            ...buildTokenReceiptData(activeTokenEdit, transactions.filter(item => item.source === 'ARSIP')).token,
+            serial
+        };
         elements.tokenEditDialog.close();
         activeTokenEdit = null;
         renderAll();
     } catch (error) {
-        window.alert(`Edit struk token tidak dapat disimpan: ${error.message}`);
+        console.error('Struk token tidak dapat diperbarui setelah penyimpanan:', error);
+        window.alert(`Nomor token berhasil disimpan, tetapi tampilan struk tidak dapat diperbarui: ${error.message}`);
     }
 }
 

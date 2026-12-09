@@ -112,6 +112,55 @@ function saveProductOrder(data) {
   }
 }
 
+function saveAdminTokenNumber(token, transactionId, serialNumber) {
+  if (!readAdminSession_(token)) throw new Error('Sesi admin tidak valid atau telah kedaluwarsa.');
+
+  const normalizedId = normalizeAdminHeader_(transactionId);
+  if (!normalizedId) throw new Error('ID transaksi wajib diisi.');
+  const serial = String(serialNumber == null ? '' : serialNumber).trim();
+  if (serial && !/^[0-9 -]+$/.test(serial)) {
+    throw new Error('Nomor token hanya boleh berisi angka, spasi, dan tanda hubung.');
+  }
+
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('ARSIP');
+  if (!sheet) throw new Error('Sheet "ARSIP" tidak ditemukan.');
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) throw new Error('Sheet sedang diperbarui. Tunggu sebentar lalu coba lagi.');
+  try {
+    const values = sheet.getDataRange().getDisplayValues();
+    if (!values.length) throw new Error('Sheet "ARSIP" kosong.');
+
+    const headers = values[0].map(normalizeAdminHeader_);
+    const idColumn = headers.findIndex(header => ['IDTRANSAKSI', 'IDTRX', 'ID'].includes(header));
+    if (idColumn < 0) throw new Error('Kolom ID transaksi tidak ditemukan pada sheet "ARSIP".');
+
+    const matchingRows = [];
+    for (let rowIndex = 1; rowIndex < values.length; rowIndex += 1) {
+      if (normalizeAdminHeader_(values[rowIndex][idColumn]) === normalizedId) matchingRows.push(rowIndex + 1);
+    }
+    if (!matchingRows.length) throw new Error(`Transaksi ${transactionId} tidak ditemukan di sheet "ARSIP". Muat ulang data.`);
+    if (matchingRows.length > 1) throw new Error(`ID ${transactionId} muncul lebih dari sekali di sheet "ARSIP"; nomor token tidak disimpan.`);
+
+    const serialHeaders = ['SERIALNUMBER', 'NOMORTOKEN', 'ANGKATOKEN', 'TOKEN', 'SN'];
+    const serialColumn = 8;
+    const serialHeader = headers[serialColumn] || '';
+    if (serialHeader && !serialHeaders.includes(serialHeader)) {
+      throw new Error(`Kolom I sheet "ARSIP" harus menjadi kolom nomor token; header saat ini "${values[0][serialColumn]}".`);
+    }
+    if (!serialHeader) sheet.getRange(1, serialColumn + 1).setValue('SERIAL NUMBER');
+
+    const serialCell = sheet.getRange(matchingRows[0], serialColumn + 1);
+    serialCell.setNumberFormat('@');
+    if (serial) serialCell.setValue(serial);
+    else serialCell.clearContent();
+    SpreadsheetApp.flush();
+    return { id: String(transactionId), serial };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function updateAdminTransactionStatus(token, source, transactionId, status, deviceLocalDateTime) {
   if (!readAdminSession_(token)) throw new Error('Sesi admin tidak valid atau telah kedaluwarsa.');
 
