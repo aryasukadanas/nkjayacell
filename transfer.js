@@ -8,6 +8,7 @@ let databasePelangganSheet = []; // Menampung data nama pemilik rekening dari sp
 let databaseArsip = []; // [NEW] Menampung data status transaksi dari sheet arsip
 let databaseArsipHeaders = [];
 let focusAfterAlert = null;
+const riwayatTransferTerpilih = new Set();
 const BATAS_KYC_TRANSFER = 2000000;
 const fallbackBankList = [
     'ALLO BANK', 'BCA', 'BLU BCA', 'BNI', 'BRI', 'BSI', 'DANA', 'GOPAY',
@@ -566,6 +567,74 @@ function simpanKeRiwayat(idTransaksi, bank, norek, nama, nominal, admin, catatan
     localStorage.setItem('nk_transfer_history', JSON.stringify(riwayat));
 }
 
+function nilaiNominalRiwayat(value) {
+    const nominal = Number(String(value ?? 0).replace(/[^0-9.-]/g, '').replace(/\.(?=.*\.)/g, ''));
+    return Number.isFinite(nominal) ? nominal : 0;
+}
+
+function perbaruiRingkasanRiwayatTransfer() {
+    const container = document.getElementById('daftar-riwayat');
+    const ringkasan = document.getElementById('ringkasan-total-riwayat');
+    if (!container || !ringkasan) return;
+
+    let jumlah = 0;
+    let total = 0;
+    container.querySelectorAll('[data-history-checkbox]').forEach(checkbox => {
+        const itemKey = decodeURIComponent(checkbox.dataset.historyKey || '');
+        if (checkbox.checked) {
+            riwayatTransferTerpilih.add(itemKey);
+        } else {
+            riwayatTransferTerpilih.delete(itemKey);
+        }
+    });
+
+    container.querySelectorAll('[data-history-checkbox]').forEach(checkbox => {
+        if (!checkbox.checked) return;
+        jumlah += 1;
+        total += Number(checkbox.dataset.historyTotal || 0);
+    });
+
+    ringkasan.innerHTML = `
+        <div class="flex items-center justify-between gap-3">
+            <label class="flex items-center gap-2 text-[10px] font-bold text-gray-600 cursor-pointer">
+                <input type="checkbox" id="pilih-semua-riwayat" onchange="pilihSemuaRiwayatVisible(this)" class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+                Pilih semua terlihat
+            </label>
+            <div class="text-right">
+                <p class="text-[8px] uppercase text-gray-400 font-bold">${jumlah} transaksi dipilih</p>
+                <p class="text-sm font-black text-indigo-600">Rp ${total.toLocaleString('id-ID')}</p>
+            </div>
+        </div>
+    `;
+
+    const selectAll = document.getElementById('pilih-semua-riwayat');
+    if (selectAll) {
+        const visibleCheckboxes = [...container.querySelectorAll('[data-history-checkbox]')];
+        selectAll.checked = visibleCheckboxes.length > 0 && visibleCheckboxes.every(checkbox => checkbox.checked);
+    }
+}
+
+function toggleRiwayatDipilih(checkbox) {
+    const itemKey = decodeURIComponent(checkbox.dataset.historyKey || '');
+    if (checkbox.checked) {
+        riwayatTransferTerpilih.add(itemKey);
+    } else {
+        riwayatTransferTerpilih.delete(itemKey);
+    }
+
+    checkbox.closest('[data-history-card]')?.classList.toggle('ring-2', checkbox.checked);
+    checkbox.closest('[data-history-card]')?.classList.toggle('ring-indigo-400', checkbox.checked);
+    perbaruiRingkasanRiwayatTransfer();
+}
+
+function pilihSemuaRiwayatVisible(selectAll) {
+    document.querySelectorAll('[data-history-checkbox]').forEach(checkbox => {
+        checkbox.checked = selectAll.checked;
+        toggleRiwayatDipilih(checkbox);
+    });
+    perbaruiRingkasanRiwayatTransfer();
+}
+
 /**
  * Merender daftar riwayat ke HTML
  */
@@ -671,6 +740,11 @@ function renderRiwayatUI() {
 
         // [FIX] Siapkan tombol struk agar selalu tampil, apa pun statusnya
         const itemJson = encodeURIComponent(JSON.stringify(item)).replace(/'/g, '%27');
+        const itemKey = encodeURIComponent(normalisasiIdTransfer(item.id) || `${item.bank}|${item.norek}|${item.tanggal}|${item.waktu}`).replace(/'/g, '%27');
+        const nominal = nilaiNominalRiwayat(item.nominal);
+        const admin = nilaiNominalRiwayat(item.admin);
+        const totalBayar = nominal + admin;
+        const dipilih = riwayatTransferTerpilih.has(decodeURIComponent(itemKey));
         const tombolStrukHTML = `
             <button onclick="tampilkanStrukDariRiwayat(JSON.parse(decodeURIComponent('${itemJson}')), '${statusFinal}')" class="w-full text-center bg-emerald-600/10 text-emerald-600 text-[10px] font-bold py-2 rounded-xl hover:bg-emerald-600 hover:text-white transition-all mt-1 flex items-center justify-center gap-1.5">
                 <i class="fas fa-receipt"></i> Lihat Struk
@@ -678,9 +752,10 @@ function renderRiwayatUI() {
         `;
 
         return `
-        <div class="p-3.5 bg-white border border-gray-100 rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.02)] space-y-2.5 text-left relative overflow-hidden">
+        <div data-history-card class="p-3.5 bg-white border border-gray-100 rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.02)] space-y-2.5 text-left relative overflow-hidden ${dipilih ? 'ring-2 ring-indigo-400' : ''}">
             <div class="flex justify-between items-center">
                 <div class="flex items-center gap-2">
+                    <input type="checkbox" data-history-checkbox data-history-key="${itemKey}" data-history-total="${totalBayar}" onchange="toggleRiwayatDipilih(this)" ${dipilih ? 'checked' : ''} class="h-4 w-4 shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" aria-label="Pilih transaksi ${item.id || ''}">
                     <div class="text-[9px] text-gray-400 font-bold">ID: <span class="text-indigo-500">${item.id || '-'}</span></div>
                     <button onclick="copyToClipboard(this, '${item.id || ''}')" class="text-gray-400 hover:text-blue-600 text-xs p-1 rounded-full bg-gray-100 active:scale-90 transition-all" title="Salin ID">
                         <i class="far fa-copy"></i>
@@ -702,7 +777,7 @@ function renderRiwayatUI() {
                 </div>
                 <div class="text-right">
                     <p class="text-[8px] uppercase text-gray-400 font-bold tracking-wider leading-none">Total Bayar</p>
-                    <p class="text-xs font-black text-blue-600 mt-0.5">Rp ${(item.nominal + item.admin).toLocaleString('id-ID')}</p>
+                    <p class="text-xs font-black text-blue-600 mt-0.5">Rp ${totalBayar.toLocaleString('id-ID')}</p>
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
@@ -715,6 +790,7 @@ function renderRiwayatUI() {
     `}).join('');
 
     containerDaftar.innerHTML = `
+        <div id="ringkasan-total-riwayat" class="sticky top-0 z-10 mb-2 rounded-xl border border-indigo-100 bg-indigo-50/95 p-3 backdrop-blur-sm"></div>
         <div class="space-y-2.5">${riwayatHTML}</div>
         <div class="pt-2">
             <button onclick="bersihkanRiwayat()" class="w-full py-2 bg-gray-50 hover:bg-red-50 text-gray-400 hover:text-red-600 text-[10px] font-bold rounded-xl transition-colors border border-dashed">
@@ -722,6 +798,7 @@ function renderRiwayatUI() {
             </button>
         </div>
     `;
+    perbaruiRingkasanRiwayatTransfer();
 }
 
 /**
@@ -738,6 +815,7 @@ function bersihkanRiwayat() {
 
 function konfirmasiBersihkanRiwayat() {
     localStorage.removeItem('nk_transfer_history');
+    riwayatTransferTerpilih.clear();
     closeAlert();
     renderRiwayatUI();
 }

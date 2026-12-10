@@ -93,6 +93,14 @@
                 </div>
                 <p id="local-edit-notice" class="local-notice"><i class="fas fa-hard-drive"></i> Edit detail transaksi tersimpan di perangkat ini; perubahan status tersimpan ke Google Sheets.</p>
                 <div id="data-state" class="data-state" role="status">Menghubungkan ke Google Sheets...</div>
+                <div id="selected-transactions-summary" class="selected-transactions-summary" aria-live="polite">
+                    <label class="select-all-transactions"><input id="select-all-transactions" type="checkbox"> Pilih semua terlihat</label>
+                    <div class="selected-transactions-totals">
+                        <span><b id="selected-count">0</b> transaksi dipilih</span>
+                        <strong id="selected-total">Rp 0</strong>
+                        <span>Untung <b id="selected-profit">Rp 0</b></span>
+                    </div>
+                </div>
                 <div class="table-wrap">
                     <table>
                         <thead><tr><th>Tanggal</th><th>ID TRX</th><th>Sumber</th><th>Produk / penerima</th><th>Nomor / rekening</th><th>Catatan</th><th>Total</th><th>Untung</th><th>Status (ubah)</th><th>Aksi</th></tr></thead>

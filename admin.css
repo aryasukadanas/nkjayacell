@@ -119,6 +119,13 @@ h1, h2, p { margin-top: 0; }
 .local-notice i { margin-right: 5px; color: var(--orange); }
 .data-state { padding: 15px 0; color: var(--muted); font-size: 12px; }
 .data-state.is-error { color: #b4432e; }
+.selected-transactions-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 10px; padding: 10px 12px; border: 1px solid #dde7e1; border-radius: 8px; background: #f7faf8; }
+.select-all-transactions { display: flex; align-items: center; gap: 7px; color: #5c6861; font-size: 10px; font-weight: 700; cursor: pointer; }
+.select-all-transactions input, .transaction-checkbox { width: 15px; height: 15px; accent-color: #1a7f67; cursor: pointer; }
+.selected-transactions-totals { display: flex; align-items: center; justify-content: flex-end; gap: 12px; color: var(--muted); font-size: 9px; text-align: right; }
+.selected-transactions-totals strong { color: #176c59; font-family: var(--mono); font-size: 13px; }
+.selected-transactions-totals b { color: #5c6861; }
+tbody tr.is-selected { background: #f2f8f5; box-shadow: inset 3px 0 #1a7f67; }
 .table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
 table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }
 thead { background: #f5f7f5; }
@@ -227,6 +234,9 @@ tbody tr:hover { background: #fbfcfb; }
     .filter-date input, .source-filter select { min-width: 0; width: 100%; }
     .filter-reset { min-height: 40px; align-self: end; }
     .local-notice { font-size: 10px; line-height: 1.5; }
+    .selected-transactions-summary { align-items: flex-start; flex-direction: column; gap: 8px; padding: 9px 10px; }
+    .selected-transactions-totals { width: 100%; justify-content: space-between; gap: 6px; }
+    .selected-transactions-totals strong { font-size: 12px; }
     .table-wrap { overflow: visible; border: 0; }
     table, tbody { display: block; width: 100%; }
     thead { display: none; }

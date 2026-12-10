@@ -33,6 +33,7 @@ let activeEdit = null;
 let activeTokenEdit = null;
 let reportRange = { from: startOfDay(new Date()), to: endOfDay(new Date()) };
 let plnCustomerLookup = { byId: {} };
+const selectedAdminTransactions = new Set();
 
 function parseCsv(text) {
     const rows = [];
@@ -458,6 +459,23 @@ function normalizedAdminStatus(status) {
     return 'PROSES';
 }
 
+function updateSelectedTransactionsSummary() {
+    const filtered = getFilteredTransactions();
+    const selectedRecords = filtered.filter(record => selectedAdminTransactions.has(record.key));
+    const total = selectedRecords.reduce((sum, record) => sum + (Number(record.amount) || 0), 0);
+    const profit = selectedRecords.reduce((sum, record) => sum + (Number(record.profit) || 0), 0);
+
+    document.getElementById('selected-count').textContent = selectedRecords.length.toLocaleString('id-ID');
+    document.getElementById('selected-total').textContent = formatMoney(total);
+    document.getElementById('selected-profit').textContent = formatMoney(profit);
+
+    const selectAll = document.getElementById('select-all-transactions');
+    if (selectAll) {
+        selectAll.checked = filtered.length > 0 && filtered.every(record => selectedAdminTransactions.has(record.key));
+        selectAll.indeterminate = !selectAll.checked && selectedRecords.length > 0;
+    }
+}
+
 function renderRows() {
     const filtered = getFilteredTransactions();
     document.getElementById('result-count').textContent = `${filtered.length.toLocaleString('id-ID')} transaksi`;
@@ -472,9 +490,10 @@ function renderRows() {
         const status = statusClass(record.status);
         const statusValue = normalizedAdminStatus(record.status);
         const statusField = record.fields.find(field => ['STATUS', 'STATUSTRANSAKSI'].includes(normalizeHeader(field.label)));
-        return `<tr>
+        const selected = selectedAdminTransactions.has(record.key);
+        return `<tr class="${selected ? 'is-selected' : ''}">
             <td>${escapeHtml(formatDate(record.date || record.dateText))}</td>
-            <td><div class="copy-cell"><span class="mono">${escapeHtml(record.id || '-')}</span><button class="icon-button copy-button" type="button" data-action="copy" data-copy="${escapeHtml(record.id || '')}" title="Salin ID TRX" aria-label="Salin ID TRX"><i class="far fa-copy"></i></button></div></td>
+            <td><div class="copy-cell"><input type="checkbox" class="transaction-checkbox" data-action="select" data-key="${escapeHtml(record.key)}" aria-label="Pilih transaksi ${escapeHtml(record.id || '')}" ${selected ? 'checked' : ''}><span class="mono">${escapeHtml(record.id || '-')}</span><button class="icon-button copy-button" type="button" data-action="copy" data-copy="${escapeHtml(record.id || '')}" title="Salin ID TRX" aria-label="Salin ID TRX"><i class="far fa-copy"></i></button></div></td>
             <td><span class="source-badge ${record.source === 'TRANSFER' ? 'transfer' : ''}">${record.source}</span>${edited ? '<span class="local-badge">LOKAL</span>' : ''}</td>
             <td><div class="cell-title" title="${escapeHtml(detail)}">${escapeHtml(detail)}</div></td>
             <td><div class="copy-cell"><span class="mono">${escapeHtml(record.contact || '-')}</span><button class="icon-button copy-button" type="button" data-action="copy" data-copy="${escapeHtml(record.contact || '')}" title="Salin nomor" aria-label="Salin nomor"><i class="far fa-copy"></i></button></div></td>
@@ -488,6 +507,7 @@ function renderRows() {
         </tr>`;
     }).join('');
     elements.emptyState.hidden = filtered.length > 0;
+    updateSelectedTransactionsSummary();
 }
 
 async function saveTransactionStatus(record, select) {
@@ -1095,6 +1115,14 @@ function bindEvents() {
     document.getElementById('apply-report-range').addEventListener('click', applyCustomReportRange);
     document.getElementById('export-button').addEventListener('click', exportExcelWorkbook);
     document.getElementById('print-edit-thermal').addEventListener('click', printEditedRecord);
+    document.getElementById('select-all-transactions').addEventListener('change', event => {
+        const filtered = getFilteredTransactions();
+        filtered.forEach(record => {
+            if (event.target.checked) selectedAdminTransactions.add(record.key);
+            else selectedAdminTransactions.delete(record.key);
+        });
+        renderRows();
+    });
     elements.rows.addEventListener('click', event => {
         const button = event.target.closest('button[data-action]');
         if (!button) return;
@@ -1110,6 +1138,13 @@ function bindEvents() {
         if (button.dataset.action === 'print') printRecord(record);
     });
     elements.rows.addEventListener('change', event => {
+        const checkbox = event.target.closest('input[data-action="select"]');
+        if (checkbox) {
+            if (checkbox.checked) selectedAdminTransactions.add(checkbox.dataset.key);
+            else selectedAdminTransactions.delete(checkbox.dataset.key);
+            renderRows();
+            return;
+        }
         const select = event.target.closest('select[data-action="status"]');
         if (!select) return;
         const record = transactions.find(item => item.key === select.dataset.key);
