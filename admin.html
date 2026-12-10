@@ -38,7 +38,6 @@
             <a class="app-brand" href="index.html"><span class="brand-mark"><i class="fas fa-bolt"></i></span><span>NK JAYA CELL <small>ADMIN</small></span></a>
             <div class="topbar-actions">
                 <span class="live-label"><i class="fas fa-circle"></i> DATA SHEET</span>
-                <button id="print-settings-button" class="icon-button" type="button" title="Pengaturan printer thermal" aria-label="Pengaturan printer thermal"><i class="fas fa-print"></i></button>
                 <button id="refresh-button" class="icon-button" type="button" title="Muat ulang data" aria-label="Muat ulang data"><i class="fas fa-rotate"></i></button>
                 <button id="logout-button" class="icon-button" type="button" title="Logout" aria-label="Logout"><i class="fas fa-right-from-bracket"></i></button>
             </div>
@@ -82,7 +81,7 @@
             </section>
 
             <section class="transactions-section" aria-labelledby="transactions-title">
-                <div class="section-heading transaction-heading"><div><p class="eyebrow">ARSIP & TRANSFER</p><h2 id="transactions-title">Data transaksi</h2></div><div class="transaction-heading-actions"><span id="result-count" class="count-label">0 transaksi</span><button id="export-button" class="button button-dark export-button" type="button" title="Unduh laporan dan data transaksi sebagai workbook Excel"><i class="fas fa-file-excel"></i> Unduh Excel</button></div></div>
+                <div class="section-heading transaction-heading"><div><p class="eyebrow">ARSIP & TRANSFER</p><h2 id="transactions-title">Data transaksi</h2></div><div class="transaction-heading-actions"><span id="result-count" class="count-label">0 transaksi</span><button id="print-settings-button" class="button button-outline" type="button">Pengaturan printer</button><button id="export-button" class="button button-dark export-button" type="button" title="Unduh laporan dan data transaksi sebagai workbook Excel"><i class="fas fa-file-excel"></i> Unduh Excel</button></div></div>
                 <div class="filter-panel">
                     <label class="search-field"><i class="fas fa-hashtag"></i><input id="filter-id" type="search" placeholder="Cari ID TRX"></label>
                     <label class="search-field"><i class="fas fa-phone"></i><input id="filter-contact" type="search" placeholder="Nomor HP / rekening"></label>
@@ -91,14 +90,17 @@
                     <label class="source-filter">Sumber<select id="filter-source"><option value="all">Semua data</option><option value="ARSIP">ARSIP</option><option value="TRANSFER">Transfer</option></select></label>
                     <button id="reset-filters" class="button button-outline filter-reset" type="button"><i class="fas fa-filter-circle-xmark"></i> Reset</button>
                 </div>
-                <p id="local-edit-notice" class="local-notice"><i class="fas fa-hard-drive"></i> Edit detail transaksi tersimpan di perangkat ini; perubahan status tersimpan ke Google Sheets.</p>
                 <div id="data-state" class="data-state" role="status">Menghubungkan ke Google Sheets...</div>
                 <div id="selected-transactions-summary" class="selected-transactions-summary" aria-live="polite">
                     <label class="select-all-transactions"><input id="select-all-transactions" type="checkbox"> Pilih semua terlihat</label>
                     <div class="selected-transactions-totals">
                         <span><b id="selected-count">0</b> transaksi dipilih</span>
-                        <strong id="selected-total">Rp 0</strong>
-                        <span>Untung <b id="selected-profit">Rp 0</b></span>
+                        <span>Total transaksi <strong id="selected-total">Rp 0</strong></span>
+                    </div>
+                    <div id="selected-payment-area" class="selected-payment" hidden>
+                        <label for="selected-paid-amount">Jumlah bayar</label>
+                        <input id="selected-paid-amount" type="number" min="0" step="1" inputmode="numeric" placeholder="Masukkan jumlah bayar">
+                        <div class="selected-change" aria-live="polite"><span id="selected-change-label">Kembalian</span><strong id="selected-change">Masukkan jumlah bayar</strong></div>
                     </div>
                 </div>
                 <div class="table-wrap">
@@ -106,6 +108,10 @@
                         <thead><tr><th>Tanggal</th><th>ID TRX</th><th>Sumber</th><th>Produk / penerima</th><th>Nomor / rekening</th><th>Catatan</th><th>Total</th><th>Untung</th><th>Status (ubah)</th><th>Aksi</th></tr></thead>
                         <tbody id="transaction-rows"></tbody>
                     </table>
+                </div>
+                <div id="load-more-control" class="load-more-control" hidden>
+                    <span id="visible-transactions-count" aria-live="polite"></span>
+                    <button id="load-more-transactions" class="button button-outline" type="button">Tampilkan transaksi berikutnya</button>
                 </div>
                 <div id="empty-state" class="empty-state" hidden><i class="fas fa-magnifying-glass"></i><strong>Transaksi tidak ditemukan</strong><span>Ubah kata pencarian atau rentang tanggal.</span></div>
             </section>

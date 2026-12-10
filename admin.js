@@ -2,6 +2,7 @@ const ADMIN_STORAGE_KEY = 'nkjc_admin_local_edits_v1';
 const ADMIN_SESSION_KEY = 'nkjc_admin_session_v1';
 const ADMIN_PRINTER_URL = 'https://aryasukadanas.github.io/nkjayacell/admin-printer.html';
 const TOKEN_EDIT_STORAGE_KEY = 'nk_token_receipt_edits';
+const TRANSACTION_PAGE_SIZE = 10;
 const statusNormalize = value => String(value || '').trim().toUpperCase();
 const normalizeHeader = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
@@ -31,6 +32,8 @@ const elements = {
 let transactions = [];
 let activeEdit = null;
 let activeTokenEdit = null;
+let visibleTransactionCount = TRANSACTION_PAGE_SIZE;
+let transactionsByKey = new Map();
 let reportRange = { from: startOfDay(new Date()), to: endOfDay(new Date()) };
 let plnCustomerLookup = { byId: {} };
 const selectedAdminTransactions = new Set();
@@ -295,6 +298,7 @@ async function loadTransactions() {
         ]);
         plnCustomerLookup = plnLookup;
         transactions = [...arsip, ...transfer];
+        transactionsByKey = new Map(transactions.map(record => [record.key, record]));
         transactions.filter(record => record.source === 'ARSIP').forEach(record => {
             const receipt = buildTokenReceiptData(record, arsip);
             record.isToken = receipt.isToken;
@@ -316,22 +320,35 @@ function isBetween(date, from, to) {
     return date >= from && date <= to;
 }
 
-function getFilteredTransactions() {
-    const idSearch = document.getElementById('filter-id').value.trim().toLowerCase();
-    const contactSearch = document.getElementById('filter-contact').value.replace(/\s/g, '').toLowerCase();
-    const source = document.getElementById('filter-source').value;
+function getTransactionFilterCriteria() {
     const fromValue = document.getElementById('filter-from').value;
     const toValue = document.getElementById('filter-to').value;
-    const from = fromValue ? startOfDay(new Date(`${fromValue}T00:00:00`)) : null;
-    const to = toValue ? endOfDay(new Date(`${toValue}T00:00:00`)) : null;
-    return transactions.filter(record => {
-        if (source !== 'all' && record.source !== source) return false;
-        if (idSearch && !String(record.id).toLowerCase().includes(idSearch)) return false;
-        if (contactSearch && !String(record.contact).replace(/\s/g, '').toLowerCase().includes(contactSearch)) return false;
-        if (from && (!record.date || record.date < from)) return false;
-        if (to && (!record.date || record.date > to)) return false;
-        return true;
-    });
+    return {
+        idSearch: document.getElementById('filter-id').value.trim().toLowerCase(),
+        contactSearch: document.getElementById('filter-contact').value.replace(/\s/g, '').toLowerCase(),
+        source: document.getElementById('filter-source').value,
+        from: fromValue ? startOfDay(new Date(`${fromValue}T00:00:00`)) : null,
+        to: toValue ? endOfDay(new Date(`${toValue}T00:00:00`)) : null
+    };
+}
+
+function matchesTransactionFilters(record, criteria) {
+    if (criteria.source !== 'all' && record.source !== criteria.source) return false;
+    if (criteria.idSearch && !String(record.id).toLowerCase().includes(criteria.idSearch)) return false;
+    if (criteria.contactSearch && !String(record.contact).replace(/\s/g, '').toLowerCase().includes(criteria.contactSearch)) return false;
+    if (criteria.from && (!record.date || record.date < criteria.from)) return false;
+    if (criteria.to && (!record.date || record.date > criteria.to)) return false;
+    return true;
+}
+
+function getFilteredTransactions() {
+    const criteria = getTransactionFilterCriteria();
+    return transactions.filter(record => matchesTransactionFilters(record, criteria));
+}
+
+function renderFirstTransactionPage() {
+    visibleTransactionCount = TRANSACTION_PAGE_SIZE;
+    renderRows();
 }
 
 function getReportTransactions() {
@@ -460,53 +477,100 @@ function normalizedAdminStatus(status) {
 }
 
 function updateSelectedTransactionsSummary() {
-    const filtered = getFilteredTransactions();
-    const selectedRecords = filtered.filter(record => selectedAdminTransactions.has(record.key));
-    const total = selectedRecords.reduce((sum, record) => sum + (Number(record.amount) || 0), 0);
-    const profit = selectedRecords.reduce((sum, record) => sum + (Number(record.profit) || 0), 0);
+    const criteria = getTransactionFilterCriteria();
+    let selectedCount = 0;
+    let total = 0;
+    selectedAdminTransactions.forEach(key => {
+        const record = transactionsByKey.get(key);
+        if (!record || !matchesTransactionFilters(record, criteria)) return;
+        selectedCount += 1;
+        total += Number(record.amount) || 0;
+    });
 
-    document.getElementById('selected-count').textContent = selectedRecords.length.toLocaleString('id-ID');
+    document.getElementById('selected-count').textContent = selectedCount.toLocaleString('id-ID');
     document.getElementById('selected-total').textContent = formatMoney(total);
-    document.getElementById('selected-profit').textContent = formatMoney(profit);
+    const paymentArea = document.getElementById('selected-payment-area');
+    const paidAmountInput = document.getElementById('selected-paid-amount');
+    const changeLabel = document.getElementById('selected-change-label');
+    const changeAmount = document.getElementById('selected-change');
+    paymentArea.hidden = selectedCount === 0 || total <= 0;
+    if (selectedCount === 0) paidAmountInput.value = '';
+    const paidAmountText = paidAmountInput.value.trim();
+    if (!paidAmountText || paymentArea.hidden) {
+        changeLabel.textContent = 'Kembalian';
+        changeAmount.textContent = 'Masukkan jumlah bayar';
+        changeAmount.classList.remove('is-short');
+    } else {
+        const difference = parseAmount(paidAmountText) - total;
+        changeLabel.textContent = difference < 0 ? 'Kurang bayar' : 'Kembalian';
+        changeAmount.textContent = formatMoney(Math.abs(difference));
+        changeAmount.classList.toggle('is-short', difference < 0);
+    }
 
     const selectAll = document.getElementById('select-all-transactions');
     if (selectAll) {
-        selectAll.checked = filtered.length > 0 && filtered.every(record => selectedAdminTransactions.has(record.key));
-        selectAll.indeterminate = !selectAll.checked && selectedRecords.length > 0;
+        const visibleCheckboxes = [...elements.rows.querySelectorAll('input[data-action="select"]')];
+        const visibleSelectedCount = visibleCheckboxes.filter(checkbox => checkbox.checked).length;
+        selectAll.checked = visibleCheckboxes.length > 0 && visibleSelectedCount === visibleCheckboxes.length;
+        selectAll.indeterminate = visibleSelectedCount > 0 && visibleSelectedCount < visibleCheckboxes.length;
     }
+}
+
+function renderTransactionRow(record) {
+    const override = readOverrides()[record.key];
+    const edited = Boolean(override && Object.keys(override).some(key => {
+        const field = record.fields.find(item => item.key === key);
+        return field && !['STATUS', 'STATUSTRANSAKSI'].includes(normalizeHeader(field.label));
+    }));
+    const detail = record.customer ? `${record.product || '-'} · ${record.customer}` : (record.product || '-');
+    const note = getField(record, ['CATATAN PESAN PENERIMA', 'CATATAN', 'PESAN PENERIMA']);
+    const status = statusClass(record.status);
+    const statusValue = normalizedAdminStatus(record.status);
+    const statusField = record.fields.find(field => ['STATUS', 'STATUSTRANSAKSI'].includes(normalizeHeader(field.label)));
+    const selected = selectedAdminTransactions.has(record.key);
+    return `<tr class="${selected ? 'is-selected' : ''}">
+        <td>${escapeHtml(formatDate(record.date || record.dateText))}</td>
+        <td><div class="copy-cell"><input type="checkbox" class="transaction-checkbox" data-action="select" data-key="${escapeHtml(record.key)}" aria-label="Pilih transaksi ${escapeHtml(record.id || '')}" ${selected ? 'checked' : ''}><span class="mono">${escapeHtml(record.id || '-')}</span><button class="icon-button copy-button" type="button" data-action="copy" data-copy="${escapeHtml(record.id || '')}" title="Salin ID TRX" aria-label="Salin ID TRX"><i class="far fa-copy"></i></button></div></td>
+        <td><span class="source-badge ${record.source === 'TRANSFER' ? 'transfer' : ''}">${record.source}</span>${edited ? '<span class="local-badge">LOKAL</span>' : ''}</td>
+        <td><div class="cell-title" title="${escapeHtml(detail)}">${escapeHtml(detail)}</div></td>
+        <td><div class="copy-cell"><span class="mono">${escapeHtml(record.contact || '-')}</span><button class="icon-button copy-button" type="button" data-action="copy" data-copy="${escapeHtml(record.contact || '')}" title="Salin nomor" aria-label="Salin nomor"><i class="far fa-copy"></i></button></div></td>
+        <td><div class="copy-cell"><div class="cell-title" title="${escapeHtml(note)}">${escapeHtml(note || '-')}</div>${note ? `<button class="icon-button copy-button" type="button" data-action="copy" data-copy="${escapeHtml(note)}" title="Salin catatan" aria-label="Salin catatan"><i class="far fa-copy"></i></button>` : ''}</div></td>
+        <td class="mono">${escapeHtml(formatMoney(record.amount))}</td>
+        <td class="mono">${escapeHtml(formatMoney(record.profit))}</td>
+        <td><select class="status-select ${status}" data-action="status" data-key="${escapeHtml(record.key)}" data-field="${escapeHtml(statusField.key)}" aria-label="Ubah status ${escapeHtml(record.id || '')}">
+            ${['PROSES', 'SUKSES', 'GAGAL', 'REFUND'].map(option => `<option value="${option}"${statusValue === option ? ' selected' : ''}>${option}</option>`).join('')}
+        </select></td>
+        <td><div class="row-actions"><button class="icon-button" type="button" data-action="edit" data-key="${escapeHtml(record.key)}" title="Edit transaksi dan catatan" aria-label="Edit transaksi dan catatan"><i class="fas fa-pen"></i></button>${record.isToken ? `<button class="icon-button" type="button" data-action="edit-token" data-key="${escapeHtml(record.key)}" title="Edit data struk token" aria-label="Edit data struk token"><i class="fas fa-bolt"></i></button>` : ''}<button class="icon-button print-button" type="button" data-action="print" data-key="${escapeHtml(record.key)}" title="Cetak struk thermal 58 mm" aria-label="Cetak struk thermal"><i class="fas fa-print"></i></button></div></td>
+    </tr>`;
+}
+
+function updateLoadMoreControl(total, visible) {
+    const control = document.getElementById('load-more-control');
+    const button = document.getElementById('load-more-transactions');
+    const remaining = total - visible;
+    control.hidden = remaining <= 0;
+    document.getElementById('visible-transactions-count').textContent = `Menampilkan ${visible} dari ${total} transaksi`;
+    button.textContent = `Tampilkan ${Math.min(TRANSACTION_PAGE_SIZE, remaining)} transaksi berikutnya`;
 }
 
 function renderRows() {
     const filtered = getFilteredTransactions();
+    const visible = filtered.slice(0, visibleTransactionCount);
     document.getElementById('result-count').textContent = `${filtered.length.toLocaleString('id-ID')} transaksi`;
-    elements.rows.innerHTML = filtered.map(record => {
-        const override = readOverrides()[record.key];
-        const edited = Boolean(override && Object.keys(override).some(key => {
-            const field = record.fields.find(item => item.key === key);
-            return field && !['STATUS', 'STATUSTRANSAKSI'].includes(normalizeHeader(field.label));
-        }));
-        const detail = record.customer ? `${record.product || '-'} · ${record.customer}` : (record.product || '-');
-        const note = getField(record, ['CATATAN PESAN PENERIMA', 'CATATAN', 'PESAN PENERIMA']);
-        const status = statusClass(record.status);
-        const statusValue = normalizedAdminStatus(record.status);
-        const statusField = record.fields.find(field => ['STATUS', 'STATUSTRANSAKSI'].includes(normalizeHeader(field.label)));
-        const selected = selectedAdminTransactions.has(record.key);
-        return `<tr class="${selected ? 'is-selected' : ''}">
-            <td>${escapeHtml(formatDate(record.date || record.dateText))}</td>
-            <td><div class="copy-cell"><input type="checkbox" class="transaction-checkbox" data-action="select" data-key="${escapeHtml(record.key)}" aria-label="Pilih transaksi ${escapeHtml(record.id || '')}" ${selected ? 'checked' : ''}><span class="mono">${escapeHtml(record.id || '-')}</span><button class="icon-button copy-button" type="button" data-action="copy" data-copy="${escapeHtml(record.id || '')}" title="Salin ID TRX" aria-label="Salin ID TRX"><i class="far fa-copy"></i></button></div></td>
-            <td><span class="source-badge ${record.source === 'TRANSFER' ? 'transfer' : ''}">${record.source}</span>${edited ? '<span class="local-badge">LOKAL</span>' : ''}</td>
-            <td><div class="cell-title" title="${escapeHtml(detail)}">${escapeHtml(detail)}</div></td>
-            <td><div class="copy-cell"><span class="mono">${escapeHtml(record.contact || '-')}</span><button class="icon-button copy-button" type="button" data-action="copy" data-copy="${escapeHtml(record.contact || '')}" title="Salin nomor" aria-label="Salin nomor"><i class="far fa-copy"></i></button></div></td>
-            <td><div class="copy-cell"><div class="cell-title" title="${escapeHtml(note)}">${escapeHtml(note || '-')}</div>${note ? `<button class="icon-button copy-button" type="button" data-action="copy" data-copy="${escapeHtml(note)}" title="Salin catatan" aria-label="Salin catatan"><i class="far fa-copy"></i></button>` : ''}</div></td>
-            <td class="mono">${escapeHtml(formatMoney(record.amount))}</td>
-            <td class="mono">${escapeHtml(formatMoney(record.profit))}</td>
-            <td><select class="status-select ${status}" data-action="status" data-key="${escapeHtml(record.key)}" data-field="${escapeHtml(statusField.key)}" aria-label="Ubah status ${escapeHtml(record.id || '')}">
-                ${['PROSES', 'SUKSES', 'GAGAL', 'REFUND'].map(option => `<option value="${option}"${statusValue === option ? ' selected' : ''}>${option}</option>`).join('')}
-            </select></td>
-            <td><div class="row-actions"><button class="icon-button" type="button" data-action="edit" data-key="${escapeHtml(record.key)}" title="Edit transaksi dan catatan" aria-label="Edit transaksi dan catatan"><i class="fas fa-pen"></i></button>${record.isToken ? `<button class="icon-button" type="button" data-action="edit-token" data-key="${escapeHtml(record.key)}" title="Edit data struk token" aria-label="Edit data struk token"><i class="fas fa-bolt"></i></button>` : ''}<button class="icon-button print-button" type="button" data-action="print" data-key="${escapeHtml(record.key)}" title="Cetak struk thermal 58 mm" aria-label="Cetak struk thermal"><i class="fas fa-print"></i></button></div></td>
-        </tr>`;
-    }).join('');
+    elements.rows.innerHTML = visible.map(renderTransactionRow).join('');
+    updateLoadMoreControl(filtered.length, visible.length);
     elements.emptyState.hidden = filtered.length > 0;
+    updateSelectedTransactionsSummary();
+}
+
+function loadMoreTransactions() {
+    const filtered = getFilteredTransactions();
+    const start = elements.rows.children.length;
+    const next = filtered.slice(start, start + TRANSACTION_PAGE_SIZE);
+    if (!next.length) return;
+    elements.rows.insertAdjacentHTML('beforeend', next.map(renderTransactionRow).join(''));
+    visibleTransactionCount = start + next.length;
+    updateLoadMoreControl(filtered.length, visibleTransactionCount);
     updateSelectedTransactionsSummary();
 }
 
@@ -584,7 +648,6 @@ function renderReport() {
 
 function renderAll() {
     renderRows();
-    renderReport();
 }
 
 function selectPeriod(period) {
@@ -659,8 +722,8 @@ function updateEditProfitPreview() {
         const input = elements.editForm.elements.namedItem(field.key);
         return input ? { ...field, value: input.value } : field;
     });
-    const profit = calculateFinancials({ ...activeEdit, fields }).profit;
-    document.getElementById('edit-profit-preview').textContent = formatMoney(profit);
+    const financials = calculateFinancials({ ...activeEdit, fields });
+    document.getElementById('edit-profit-preview').textContent = formatMoney(financials.profit);
 }
 
 function printEditedRecord() {
@@ -1105,24 +1168,28 @@ function bindEvents() {
     document.getElementById('reset-filters').addEventListener('click', () => {
         ['filter-id', 'filter-contact', 'filter-from', 'filter-to'].forEach(id => { document.getElementById(id).value = ''; });
         document.getElementById('filter-source').value = 'all';
-        renderRows();
+        renderFirstTransactionPage();
     });
     ['filter-id', 'filter-contact', 'filter-from', 'filter-to', 'filter-source'].forEach(id => {
-        document.getElementById(id).addEventListener('input', renderRows);
-        document.getElementById(id).addEventListener('change', renderRows);
+        document.getElementById(id).addEventListener('input', renderFirstTransactionPage);
+        document.getElementById(id).addEventListener('change', renderFirstTransactionPage);
     });
     document.querySelectorAll('.period-button').forEach(button => button.addEventListener('click', () => selectPeriod(button.dataset.period)));
     document.getElementById('apply-report-range').addEventListener('click', applyCustomReportRange);
     document.getElementById('export-button').addEventListener('click', exportExcelWorkbook);
     document.getElementById('print-edit-thermal').addEventListener('click', printEditedRecord);
+    document.getElementById('load-more-transactions').addEventListener('click', loadMoreTransactions);
     document.getElementById('select-all-transactions').addEventListener('change', event => {
-        const filtered = getFilteredTransactions();
-        filtered.forEach(record => {
-            if (event.target.checked) selectedAdminTransactions.add(record.key);
-            else selectedAdminTransactions.delete(record.key);
+        elements.rows.querySelectorAll('input[data-action="select"]').forEach(checkbox => {
+            const key = checkbox.dataset.key;
+            if (event.target.checked) selectedAdminTransactions.add(key);
+            else selectedAdminTransactions.delete(key);
+            checkbox.checked = event.target.checked;
+            checkbox.closest('tr').classList.toggle('is-selected', event.target.checked);
         });
-        renderRows();
+        updateSelectedTransactionsSummary();
     });
+    document.getElementById('selected-paid-amount').addEventListener('input', updateSelectedTransactionsSummary);
     elements.rows.addEventListener('click', event => {
         const button = event.target.closest('button[data-action]');
         if (!button) return;
@@ -1142,7 +1209,8 @@ function bindEvents() {
         if (checkbox) {
             if (checkbox.checked) selectedAdminTransactions.add(checkbox.dataset.key);
             else selectedAdminTransactions.delete(checkbox.dataset.key);
-            renderRows();
+            checkbox.closest('tr').classList.toggle('is-selected', checkbox.checked);
+            updateSelectedTransactionsSummary();
             return;
         }
         const select = event.target.closest('select[data-action="status"]');
