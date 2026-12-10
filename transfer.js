@@ -12,7 +12,7 @@ const riwayatTransferTerpilih = new Set();
 const BATAS_KYC_TRANSFER = 2000000;
 const fallbackBankList = [
     'ALLO BANK', 'BCA', 'BLU BCA', 'BNI', 'BRI', 'BSI', 'DANA', 'GOPAY',
-    'JAGO', 'JENIUS','AMARTHA','LINKAJA', 'MANDIRI', 'NEOBANK', 'OVO', 'SEABANK', 'SHOPEEPAY'
+    'JAGO', 'JENIUS', 'LINKAJA', 'MANDIRI', 'NEOBANK', 'OVO', 'SEABANK', 'SHOPEEPAY'
 ].map(bank => ({ bank, min: 0, max: 0, fee: 5000 }));
 
 /**
