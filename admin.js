@@ -467,8 +467,10 @@ function getReportStatusTotals(records) {
         const className = statusClass(record.status);
         const key = className === 'success' ? 'success' : className === 'failed' ? 'failed' : className === 'refund' ? 'refund' : 'process';
         totals[key].count += 1;
-        totals[key].profit += record.profit;
-        totals[key].amount += record.amount;
+        if (isFinanciallyCounted(record)) {
+            totals[key].profit += record.profit;
+            totals[key].amount += record.amount;
+        }
     });
     return Object.values(totals);
 }
@@ -538,8 +540,9 @@ function exportExcelWorkbook() {
         return;
     }
     const statusTotals = getReportStatusTotals(periodRecords);
-    const totalProfit = periodRecords.reduce((sum, record) => sum + record.profit, 0);
-    const totalAmount = periodRecords.reduce((sum, record) => sum + record.amount, 0);
+    const financialRecords = periodRecords.filter(isFinanciallyCounted);
+    const totalProfit = financialRecords.reduce((sum, record) => sum + record.profit, 0);
+    const totalAmount = financialRecords.reduce((sum, record) => sum + record.amount, 0);
     const workbook = XLSX.utils.book_new();
     createWorksheet(workbook, 'Laporan', [
         ['LAPORAN TRANSAKSI & KEUNTUNGAN'],
@@ -567,6 +570,10 @@ function statusClass(status) {
     if (normalized.includes('SUKSES') || normalized.includes('LUNAS') || normalized.includes('BERHASIL')) return 'success';
     if (normalized.includes('GAGAL') || normalized.includes('FAILED')) return 'failed';
     return 'pending';
+}
+
+function isFinanciallyCounted(record) {
+    return statusClass(record.status) !== 'failed';
 }
 
 function normalizedAdminStatus(status) {
@@ -675,9 +682,10 @@ function updateLoadMoreControl(total, visible) {
 function renderRows() {
     const filtered = getFilteredTransactions();
     const visible = filtered.slice(0, visibleTransactionCount);
+    const financialRecords = filtered.filter(isFinanciallyCounted);
     document.getElementById('result-count').textContent = `${filtered.length.toLocaleString('id-ID')} transaksi`;
-    document.getElementById('filter-profit-total').textContent = formatMoney(filtered.reduce((sum, record) => sum + (Number(record.profit) || 0), 0));
-    document.getElementById('filter-sales-total').textContent = formatMoney(filtered.reduce((sum, record) => sum + (Number(record.amount) || 0), 0));
+    document.getElementById('filter-profit-total').textContent = formatMoney(financialRecords.reduce((sum, record) => sum + (Number(record.profit) || 0), 0));
+    document.getElementById('filter-sales-total').textContent = formatMoney(financialRecords.reduce((sum, record) => sum + (Number(record.amount) || 0), 0));
     elements.rows.innerHTML = visible.map(renderTransactionRow).join('');
     updateLoadMoreControl(filtered.length, visible.length);
     elements.emptyState.hidden = filtered.length > 0;
@@ -813,8 +821,9 @@ function getDeviceTimeZoneLabel(date) {
 
 function renderReport() {
     const reportRows = transactions.filter(record => isBetween(record.date, reportRange.from, reportRange.to));
-    const profit = reportRows.reduce((sum, record) => sum + record.profit, 0);
-    const volume = reportRows.reduce((sum, record) => sum + record.amount, 0);
+    const financialRows = reportRows.filter(isFinanciallyCounted);
+    const profit = financialRows.reduce((sum, record) => sum + record.profit, 0);
+    const volume = financialRows.reduce((sum, record) => sum + record.amount, 0);
     const modal = reportRows.reduce((sum, record) => sum + parseAmount(getField(record, MODAL_ALIASES)), 0);
     const statusTotals = {
         success: { count: 0, profit: 0, volume: 0 },
@@ -826,8 +835,10 @@ function renderReport() {
         const className = statusClass(record.status);
         const key = className === 'success' ? 'success' : className === 'failed' ? 'failed' : className === 'refund' ? 'refund' : 'process';
         statusTotals[key].count += 1;
-        statusTotals[key].profit += record.profit;
-        statusTotals[key].volume += record.amount;
+        if (isFinanciallyCounted(record)) {
+            statusTotals[key].profit += record.profit;
+            statusTotals[key].volume += record.amount;
+        }
     });
     document.getElementById('metric-profit').textContent = formatMoney(profit);
     document.getElementById('metric-count').textContent = reportRows.length.toLocaleString('id-ID');
