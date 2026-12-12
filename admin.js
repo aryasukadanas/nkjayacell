@@ -34,6 +34,7 @@ let activeEdit = null;
 let activeTokenEdit = null;
 let transferAppSettings = [];
 let transferAppSettingsDraft = [];
+let siteAccessSettings = null;
 let transactionFilterCriteria = { idSearch: '', contactSearch: '', from: null, to: null };
 let visibleTransactionCount = TRANSACTION_PAGE_SIZE;
 let transactionsByKey = new Map();
@@ -324,6 +325,80 @@ async function loadTransactions() {
         console.error('Gagal memuat data admin:', error);
         state.textContent = `Data gagal dimuat. Periksa koneksi atau akses spreadsheet: ${error.message}`;
         state.classList.add('is-error');
+    }
+}
+
+function renderSiteAccessSettings(settings) {
+    const state = document.getElementById('site-access-state');
+    const toggle = document.getElementById('site-access-toggle');
+    const message = document.getElementById('site-access-message-input');
+    const saveButton = document.getElementById('site-access-save-message');
+
+    state.textContent = settings.enabled ? 'Akses web aktif' : 'Akses web ditutup';
+    state.classList.toggle('is-off', !settings.enabled);
+    toggle.textContent = settings.enabled ? 'OFF · Tutup akses' : 'ON · Buka akses';
+    toggle.classList.toggle('is-on', settings.enabled);
+    toggle.classList.toggle('is-off', !settings.enabled);
+    toggle.setAttribute('aria-pressed', String(settings.enabled));
+    toggle.disabled = false;
+    message.value = settings.message;
+    message.disabled = false;
+    saveButton.disabled = false;
+}
+
+async function loadSiteAccessSettings() {
+    const state = document.getElementById('site-access-state');
+    const toggle = document.getElementById('site-access-toggle');
+    const message = document.getElementById('site-access-message-input');
+    const saveButton = document.getElementById('site-access-save-message');
+    state.textContent = 'Memuat status akses...';
+    toggle.disabled = true;
+    message.disabled = true;
+    saveButton.disabled = true;
+
+    try {
+        const settings = await callAdminApi('getAdminSiteAccessSettings', getAdminSession());
+        if (!settings || typeof settings.enabled !== 'boolean' || typeof settings.message !== 'string') {
+            throw new Error('Server mengembalikan pengaturan akses web yang tidak valid.');
+        }
+        siteAccessSettings = settings;
+        renderSiteAccessSettings(settings);
+        const feedback = document.getElementById('site-access-feedback');
+        feedback.textContent = '';
+        feedback.classList.remove('is-error');
+    } catch (error) {
+        console.error('Gagal memuat pengaturan akses web:', error);
+        state.textContent = 'Status akses gagal dimuat.';
+        state.classList.add('is-off');
+        document.getElementById('site-access-feedback').textContent = error.message;
+        document.getElementById('site-access-feedback').classList.add('is-error');
+    }
+}
+
+async function simpanPengaturanAksesWeb(enabled, message) {
+    const toggle = document.getElementById('site-access-toggle');
+    const messageInput = document.getElementById('site-access-message-input');
+    const saveButton = document.getElementById('site-access-save-message');
+    const feedback = document.getElementById('site-access-feedback');
+    toggle.disabled = true;
+    messageInput.disabled = true;
+    saveButton.disabled = true;
+    feedback.classList.remove('is-error');
+    feedback.textContent = 'Menyimpan pengaturan akses...';
+
+    try {
+        const settings = await callAdminApi('saveAdminSiteAccessSettings', getAdminSession(), enabled, message);
+        if (!settings || typeof settings.enabled !== 'boolean' || typeof settings.message !== 'string') {
+            throw new Error('Server mengembalikan pengaturan akses web yang tidak valid.');
+        }
+        siteAccessSettings = settings;
+        renderSiteAccessSettings(settings);
+        feedback.textContent = settings.enabled ? 'Akses web berhasil dibuka.' : 'Akses web berhasil ditutup.';
+    } catch (error) {
+        console.error('Gagal menyimpan pengaturan akses web:', error);
+        feedback.textContent = error.message;
+        feedback.classList.add('is-error');
+        if (siteAccessSettings) renderSiteAccessSettings(siteAccessSettings);
     }
 }
 
@@ -1219,6 +1294,7 @@ function unlockAdmin(token) {
     elements.app.hidden = false;
     elements.authPassword.value = '';
     loadTransactions();
+    loadSiteAccessSettings();
 }
 
 async function logoutAdmin() {
@@ -1255,6 +1331,20 @@ async function restoreAdminSession() {
 }
 
 function bindEvents() {
+    document.getElementById('site-access-toggle').addEventListener('click', () => {
+        if (!siteAccessSettings) return;
+        simpanPengaturanAksesWeb(
+            !siteAccessSettings.enabled,
+            document.getElementById('site-access-message-input').value
+        );
+    });
+    document.getElementById('site-access-save-message').addEventListener('click', () => {
+        if (!siteAccessSettings) return;
+        simpanPengaturanAksesWeb(
+            siteAccessSettings.enabled,
+            document.getElementById('site-access-message-input').value
+        );
+    });
     elements.authForm.addEventListener('submit', async event => {
         event.preventDefault();
         elements.authButton.disabled = true;
@@ -1271,7 +1361,10 @@ function bindEvents() {
         } finally { elements.authButton.disabled = false; }
     });
     document.getElementById('logout-button').addEventListener('click', logoutAdmin);
-    document.getElementById('refresh-button').addEventListener('click', loadTransactions);
+    document.getElementById('refresh-button').addEventListener('click', () => {
+        loadTransactions();
+        loadSiteAccessSettings();
+    });
     document.getElementById('clear-edits-button').addEventListener('click', clearLocalEdits);
     const printSettingsDialog = document.getElementById('print-settings-dialog');
     document.getElementById('print-settings-button').addEventListener('click', () => {

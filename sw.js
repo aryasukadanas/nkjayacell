@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kuotakilat-v5';
+const CACHE_NAME = 'kuotakilat-v6';
 const assets = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const assets = [
   './admin-app.webmanifest',
   './admin-app-192.png',
   './admin-app-512.png',
+  './site-access.js?v=20261212-site-access',
   './script.js',
   './icon.png'
 ];
@@ -30,7 +31,8 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
-  if (new URL(e.request.url).hostname === 'docs.google.com') return;
+  const requestUrl = new URL(e.request.url);
+  if (requestUrl.hostname === 'docs.google.com' || requestUrl.searchParams.get('action') === 'siteAccess') return;
 
   e.respondWith(
     fetch(e.request).then(response => {

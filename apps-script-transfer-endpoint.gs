@@ -7,6 +7,24 @@ function doGet(e) {
     return serveAdminPanel_();
   }
 
+  if (e && e.parameter && e.parameter.action === 'siteAccess') {
+    const callback = String(e.parameter.callback || '');
+    if (!/^[A-Za-z_$][A-Za-z0-9_$]{0,79}$/.test(callback)) {
+      return ContentService.createTextOutput('Invalid callback')
+        .setMimeType(ContentService.MimeType.TEXT);
+    }
+
+    let response;
+    try {
+      response = readPublicSiteAccessSettings_();
+    } catch (error) {
+      console.error('Gagal membaca status akses web publik:', error);
+      response = { error: 'Status akses web tidak dapat dibaca.' };
+    }
+    return ContentService.createTextOutput(`${callback}(${JSON.stringify(response)});`)
+      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+
   try {
     const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('ARSIP');
     if (!sheet) throw new Error('Sheet "ARSIP" tidak ditemukan.');
@@ -63,6 +81,9 @@ function doPost(e) {
   const parameterKeys = Object.keys(parameters);
 
   try {
+    const siteAccess = readPublicSiteAccessSettings_();
+    if (!siteAccess.enabled) throw new Error(siteAccess.message);
+
     let bodyData = {};
 
     if (rawBody.trim()) {

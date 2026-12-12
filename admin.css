@@ -59,6 +59,24 @@ h1, h2, p { margin-top: 0; }
 .page-heading { margin-bottom: 22px; }
 .page-heading h1 { margin: 0 0 4px; font-size: 30px; letter-spacing: 0; }
 .page-heading .muted { margin: 0; color: var(--muted); font-size: 13px; }
+.site-access-panel { display: grid; gap: 16px; margin-bottom: 20px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.site-access-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.site-access-heading h2 { margin: 0 0 5px; font-size: 18px; }
+.site-access-heading .muted { max-width: 650px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.site-access-status { display: grid; justify-items: end; gap: 7px; flex: 0 0 auto; }
+.site-access-state { color: #176846; font-size: 11px; font-weight: 700; }
+.site-access-state.is-off { color: #a83c28; }
+.site-access-toggle.is-on { background: #a83c28; color: #fff; }
+.site-access-toggle.is-on:hover { background: #8f3020; }
+.site-access-toggle.is-off { background: var(--green); color: #fff; }
+.site-access-toggle.is-off:hover { background: #0d6b67; }
+.site-access-toggle:disabled, #site-access-save-message:disabled { cursor: wait; opacity: .6; }
+.site-access-message { display: grid; gap: 7px; color: var(--ink); font-size: 12px; font-weight: 700; }
+.site-access-message textarea { width: 100%; min-height: 70px; padding: 10px 11px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-size: 12px; line-height: 1.5; resize: vertical; }
+.site-access-message textarea:focus { border-color: var(--green); outline: 2px solid #087f5b20; }
+.site-access-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.site-access-footer p { min-height: 16px; margin: 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.site-access-footer p.is-error { color: var(--orange); }
 .button { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border: 1px solid transparent; border-radius: 8px; font-size: 13px; font-weight: 600; transition: background .15s ease, transform .15s ease; }
 .button:active { transform: translateY(1px); }
 .button-dark { background: var(--green); color: #fff; }
@@ -231,6 +249,11 @@ tbody tr:hover { background: #fbfcfb; }
     .page-heading h1 { font-size: clamp(21px, 6vw, 25px); }
     .page-heading .muted { font-size: 11px; }
     .page-heading > .button { min-height: 36px; padding: 0 9px; font-size: 11px; white-space: nowrap; }
+    .site-access-panel { gap: 13px; padding: 14px; }
+    .site-access-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
+    .site-access-status { width: 100%; align-items: center; justify-items: stretch; grid-template-columns: 1fr auto; }
+    .site-access-toggle { min-height: 36px; padding: 0 10px; font-size: 11px; }
+    .site-access-footer { align-items: stretch; flex-direction: column; }
     .report-section, .transactions-section { padding: 14px; border-radius: 12px; }
     .section-heading { align-items: flex-start; gap: 10px; }
     .section-heading h2 { font-size: 17px; }

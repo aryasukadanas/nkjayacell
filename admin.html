@@ -49,6 +49,24 @@
                 <button id="clear-edits-button" class="button button-outline" type="button"><i class="fas fa-rotate-left"></i> Hapus edit lokal</button>
             </section>
 
+            <section class="site-access-panel" aria-labelledby="site-access-title">
+                <div class="site-access-heading">
+                    <div><p class="eyebrow">KONTROL LAYANAN</p><h2 id="site-access-title">Akses web pelanggan</h2><p class="muted">Matikan akses untuk menutup halaman produk, game, dan transfer. Pesan akan ditampilkan kepada pengunjung.</p></div>
+                    <div class="site-access-status">
+                        <span id="site-access-state" role="status" aria-live="polite">Memuat status akses...</span>
+                        <button id="site-access-toggle" class="button site-access-toggle" type="button" disabled>Memuat...</button>
+                    </div>
+                </div>
+                <label class="site-access-message" for="site-access-message-input">
+                    <span>Keterangan saat akses OFF</span>
+                    <textarea id="site-access-message-input" maxlength="500" rows="3" disabled></textarea>
+                </label>
+                <div class="site-access-footer">
+                    <p id="site-access-feedback" role="status" aria-live="polite"></p>
+                    <button id="site-access-save-message" class="button button-outline" type="button" disabled>Simpan keterangan</button>
+                </div>
+            </section>
+
             <section class="report-section" aria-labelledby="report-title">
                 <div class="section-heading"><div><p class="eyebrow">PERFORMA</p><h2 id="report-title">Laporan keuntungan</h2></div><span id="report-range-label" class="range-label"></span></div>
                 <div class="report-toolbar">

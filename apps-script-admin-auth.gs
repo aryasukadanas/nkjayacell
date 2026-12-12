@@ -3,6 +3,11 @@ const ADMIN_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const ADMIN_LOGIN_ATTEMPT_TTL_SECONDS = 15 * 60;
 const ADMIN_MAX_LOGIN_ATTEMPTS = 10;
 const ADMIN_TRANSFER_APP_SETTINGS_PROPERTY = 'ADMIN_TRANSFER_APP_SETTINGS';
+const PUBLIC_SITE_ACCESS_SETTINGS_PROPERTY = 'PUBLIC_SITE_ACCESS_SETTINGS';
+const DEFAULT_PUBLIC_SITE_ACCESS_SETTINGS = {
+  enabled: true,
+  message: 'Layanan sedang dalam pemeliharaan. Silakan coba kembali beberapa saat lagi.'
+};
 const DEFAULT_ADMIN_TRANSFER_APPS_ = [
   { name: 'BRILINK', fee: 0 },
   { name: 'BUKU AGEN', fee: 0 },
@@ -107,6 +112,48 @@ function saveAdminTransferAppSettings(token, applications) {
     JSON.stringify(validatedApplications)
   );
   return validatedApplications;
+}
+
+function getAdminSiteAccessSettings(token) {
+  if (!readAdminSession_(token)) throw new Error('Sesi admin tidak valid atau telah kedaluwarsa.');
+  return readPublicSiteAccessSettings_();
+}
+
+function saveAdminSiteAccessSettings(token, enabled, message) {
+  if (!readAdminSession_(token)) throw new Error('Sesi admin tidak valid atau telah kedaluwarsa.');
+  if (typeof enabled !== 'boolean') throw new Error('Status akses web tidak valid.');
+
+  const normalizedMessage = String(message || '').trim();
+  if (!normalizedMessage || normalizedMessage.length > 500) {
+    throw new Error('Keterangan wajib diisi dan maksimal 500 karakter.');
+  }
+
+  const settings = { enabled, message: normalizedMessage };
+  PropertiesService.getScriptProperties().setProperty(
+    PUBLIC_SITE_ACCESS_SETTINGS_PROPERTY,
+    JSON.stringify(settings)
+  );
+  return settings;
+}
+
+function readPublicSiteAccessSettings_() {
+  const serialized = PropertiesService.getScriptProperties().getProperty(PUBLIC_SITE_ACCESS_SETTINGS_PROPERTY);
+  if (!serialized) return { ...DEFAULT_PUBLIC_SITE_ACCESS_SETTINGS };
+
+  let settings;
+  try {
+    settings = JSON.parse(serialized);
+  } catch (error) {
+    console.error('Pengaturan akses web tersimpan dalam format yang tidak valid:', error);
+    throw new Error('Pengaturan akses web tersimpan tidak dapat dibaca.');
+  }
+  if (!settings || typeof settings.enabled !== 'boolean' || typeof settings.message !== 'string') {
+    throw new Error('Format pengaturan akses web tersimpan tidak valid.');
+  }
+
+  const message = settings.message.trim();
+  if (!message || message.length > 500) throw new Error('Keterangan akses web tersimpan tidak valid.');
+  return { enabled: settings.enabled, message };
 }
 
 function updateAdminTransactionApplication(token, source, transactionId, applicationName) {
