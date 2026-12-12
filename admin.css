@@ -80,8 +80,8 @@ h1, h2, p { margin-top: 0; }
 .period-button.is-active { background: #fff; color: var(--ink); box-shadow: 0 1px 4px #12201814; }
 .date-pair { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .date-pair label, .filter-date { display: grid; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 600; }
-.date-pair input, .filter-date input, .source-filter select, .search-field { min-height: 36px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink); }
-.date-pair input, .filter-date input, .source-filter select { padding: 0 9px; font-size: 12px; }
+.date-pair input, .filter-date input, .search-field { min-height: 36px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink); }
+.date-pair input, .filter-date input { padding: 0 9px; font-size: 12px; }
 .metrics-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .metric-card { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .metric-profit { border-color: #c2e4d1; background: #f4faf6; }
@@ -110,13 +110,15 @@ h1, h2, p { margin-top: 0; }
 .transaction-heading { margin-bottom: 16px; }
 .transaction-heading-actions { display: flex; align-items: center; gap: 12px; }
 .export-button { min-height: 36px; white-space: nowrap; }
-.filter-panel { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(190px, 1.4fr) repeat(3, minmax(125px, .8fr)) minmax(125px, .75fr) auto; align-items: end; gap: 9px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #fafbfa; }
+.filter-panel { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(190px, 1.4fr) repeat(2, minmax(125px, .8fr)) auto; align-items: end; gap: 9px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #fafbfa; }
 .search-field { display: flex; align-items: center; gap: 8px; padding: 0 10px; color: #849087; }
 .search-field input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 13px; }
-.search-field:focus-within, .filter-date input:focus, .source-filter select:focus { border-color: var(--green); outline: 2px solid #087f5b20; }
-.source-filter { display: grid; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 600; }
-.source-filter select { width: 100%; }
-.filter-reset { min-height: 36px; white-space: nowrap; }
+.search-field:focus-within, .filter-date input:focus { border-color: var(--green); outline: 2px solid #087f5b20; }
+.filter-search { min-height: 36px; white-space: nowrap; }
+.filter-summary-grid { display: grid; max-width: 640px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.filter-summary-grid .metric-card { padding: 12px 14px; }
+.filter-summary-grid .metric-label { margin-bottom: 8px; }
+.filter-summary-grid .metric-card strong { font-size: clamp(17px, 2vw, 22px); }
 .data-state { padding: 15px 0; color: var(--muted); font-size: 12px; }
 .data-state.is-error { color: #b4432e; }
 .selected-transactions-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 10px; padding: 12px; border: 1px solid #dde7e1; border-radius: 8px; background: #f7faf8; }
@@ -153,9 +155,7 @@ tbody tr:hover { background: #fbfcfb; }
 .copy-cell { display: flex; align-items: center; gap: 6px; }
 .copy-button { width: 26px; height: 26px; flex: 0 0 26px; color: #68736e; font-size: 10px; }
 .copy-button:hover { color: var(--green); }
-.status-badge, .source-badge, .local-badge { display: inline-flex; align-items: center; padding: 4px 7px; border-radius: 5px; font-family: var(--mono); font-size: 10px; }
-.source-badge { background: #edf0ed; color: #4e5b53; }
-.source-badge.transfer { background: #e8effa; color: #345a91; }
+.status-badge, .local-badge { display: inline-flex; align-items: center; padding: 4px 7px; border-radius: 5px; font-family: var(--mono); font-size: 10px; }
 .local-badge { margin-left: 5px; background: #fff1e9; color: #a84e2c; }
 .status-badge.success { background: var(--green-pale); color: #176846; }
 .status-badge.failed { background: #ffebe7; color: #a83c28; }
@@ -167,6 +167,16 @@ tbody tr:hover { background: #fbfcfb; }
 .status-select.pending { background: #fff2d9; color: #93621b; }
 .status-select.failed { background: #ffebe7; color: #a83c28; }
 .status-select.refund { background: #f2eaff; color: #7040a0; }
+.status-control { min-width: 190px; }
+.failed-reason-control { display: grid; gap: 6px; margin-top: 6px; }
+.failed-reason-control[hidden] { display: none; }
+.failed-reason-control textarea { width: 100%; min-height: 58px; padding: 7px 8px; border: 1px solid #e8b8af; border-radius: 7px; background: #fff; color: var(--ink); font: inherit; font-size: 11px; line-height: 1.4; resize: vertical; }
+.failed-reason-control textarea:focus { outline: 2px solid #a83c2840; outline-offset: 1px; }
+.failed-reason-save { min-height: 30px; justify-self: start; padding: 0 9px; background: #a83c28; color: #fff; font-size: 10px; }
+.failed-reason-save:hover { background: #8f3020; }
+.failed-reason-save:disabled { cursor: wait; opacity: .6; }
+.application-select { min-height: 36px; max-width: 180px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink); font-size: 11px; }
+.application-select:focus { border-color: var(--green); outline: 2px solid #087f5b20; }
 .row-actions { display: flex; gap: 5px; }
 .row-actions .icon-button { width: 30px; height: 30px; font-size: 11px; }
 .row-actions .print-button { color: var(--green); }
@@ -191,6 +201,9 @@ tbody tr:hover { background: #fbfcfb; }
 .edit-field { display: grid; min-width: 0; gap: 5px; color: var(--muted); font-size: 10px; font-weight: 600; }
 .edit-field input, .edit-field select { width: 100%; min-height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink); font-size: 12px; }
 .edit-field input:focus, .edit-field select:focus { border-color: var(--green); outline: 2px solid #087f5b20; }
+.transfer-app-settings-list { display: grid; max-height: 52dvh; gap: 10px; overflow: auto; margin: 14px 0; padding: 2px; }
+.transfer-app-setting-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, .7fr) auto; align-items: end; gap: 10px; }
+.remove-transfer-app-button { min-height: 38px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .print-settings-dialog { width: min(460px, calc(100vw - 24px)); }
 .printer-connection { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #f8faf8; }
@@ -246,9 +259,9 @@ tbody tr:hover { background: #fbfcfb; }
     .search-field:first-child, .search-field:nth-child(2) { grid-column: 1 / -1; }
     .search-field { min-width: 0; }
     .search-field input { font-size: 12px; }
-    .filter-date, .source-filter { min-width: 0; }
-    .filter-date input, .source-filter select { min-width: 0; width: 100%; }
-    .filter-reset { min-height: 40px; align-self: end; }
+    .filter-date { min-width: 0; }
+    .filter-date input { min-width: 0; width: 100%; }
+    .filter-search { min-height: 40px; align-self: end; }
     .selected-transactions-summary { align-items: flex-start; flex-direction: column; gap: 8px; padding: 9px 10px; }
     .selected-transactions-totals { width: 100%; justify-content: space-between; gap: 6px; font-size: 13px; }
     .selected-transactions-totals strong { font-size: 16px; }
@@ -266,25 +279,29 @@ tbody tr:hover { background: #fbfcfb; }
     tbody td::before { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: 9px; font-weight: 600; line-height: 1.4; }
     tbody td:nth-child(1)::before { content: 'Tanggal'; }
     tbody td:nth-child(2)::before { content: 'ID TRX'; }
-    tbody td:nth-child(3)::before { content: 'Sumber'; }
-    tbody td:nth-child(4)::before { content: 'Produk / penerima'; }
-    tbody td:nth-child(5)::before { content: 'Nomor / rekening'; }
-    tbody td:nth-child(6)::before { content: 'Catatan'; }
-    tbody td:nth-child(7)::before { content: 'Total'; }
-    tbody td:nth-child(8)::before { content: 'Untung'; }
-    tbody td:nth-child(9)::before { content: 'Status'; }
-    tbody td:nth-child(10)::before { content: 'Aksi'; }
-    tbody td:nth-child(4), tbody td:nth-child(5), tbody td:nth-child(6) { grid-column: 1 / -1; }
-    tbody td:nth-child(4), tbody td:nth-child(6) { align-items: flex-start; }
-    tbody td:nth-child(9), tbody td:nth-child(10) { align-items: center; border-bottom: 0; }
-    tbody td:nth-child(10) { justify-content: flex-end; }
+    tbody td:nth-child(3)::before { content: 'Produk / penerima'; }
+    tbody td:nth-child(4)::before { content: 'Nomor / rekening'; }
+    tbody td:nth-child(5)::before { content: 'Catatan'; }
+    tbody td:nth-child(6)::before { content: 'Nominal transfer'; }
+    tbody td:nth-child(7)::before { content: 'Aplikasi pengirim'; }
+    tbody td:nth-child(8)::before { content: 'Laba'; }
+    tbody td:nth-child(9)::before { content: 'Total'; }
+    tbody td:nth-child(10)::before { content: 'Status'; }
+    tbody td:nth-child(11)::before { content: 'Aksi'; }
+    tbody td:nth-child(3), tbody td:nth-child(4), tbody td:nth-child(5) { grid-column: 1 / -1; }
+    tbody td:nth-child(3), tbody td:nth-child(5) { align-items: flex-start; }
+    tbody td:nth-child(10), tbody td:nth-child(11) { align-items: center; border-bottom: 0; }
+    tbody td:nth-child(11) { justify-content: flex-end; }
     .cell-title { min-width: 0; max-width: 70%; white-space: normal; overflow-wrap: anywhere; }
     .copy-cell { min-width: 0; max-width: 72%; justify-content: flex-end; gap: 4px; }
     .copy-cell .mono { min-width: 0; overflow-wrap: anywhere; text-align: right; }
     .copy-button { flex: 0 0 28px; width: 28px; height: 28px; }
     .status-select { width: auto; min-width: 88px; max-width: 120px; min-height: 38px; }
+    .application-select { width: 100%; max-width: none; min-height: 38px; }
     .row-actions { gap: 6px; }
     .row-actions .icon-button { width: 36px; height: 36px; }
+    .transfer-app-setting-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .remove-transfer-app-button { grid-column: 1 / -1; justify-self: end; }
     .page-footer { flex-direction: column; gap: 5px; padding: 16px 2px; line-height: 1.5; }
     .page-footer span { text-align: left; }
     .dialog-actions { flex-wrap: wrap; }
@@ -313,7 +330,7 @@ tbody tr:hover { background: #fbfcfb; }
     .metric-card strong { font-size: clamp(14px, 4.3vw, 18px); }
 
     .filter-panel { gap: 7px; padding: 7px; }
-    .filter-reset { gap: 5px; padding: 0 8px; font-size: 11px; }
+    .filter-search { gap: 5px; padding: 0 8px; font-size: 11px; }
     tbody { gap: 8px; }
     tbody tr { gap: 0 7px; padding: 5px 9px; }
     tbody td { gap: 3px; padding: 8px 0; }

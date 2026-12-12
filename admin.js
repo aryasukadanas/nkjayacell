@@ -32,6 +32,9 @@ const elements = {
 let transactions = [];
 let activeEdit = null;
 let activeTokenEdit = null;
+let transferAppSettings = [];
+let transferAppSettingsDraft = [];
+let transactionFilterCriteria = { idSearch: '', contactSearch: '', from: null, to: null };
 let visibleTransactionCount = TRANSACTION_PAGE_SIZE;
 let transactionsByKey = new Map();
 let reportRange = { from: startOfDay(new Date()), to: endOfDay(new Date()) };
@@ -123,6 +126,7 @@ function makeTransaction(source, index, fields, originalId) {
     record.dateText = getField(record, ['TANGGAL', 'WAKTU', 'DATE']);
     record.date = parseSheetDate(record.dateText);
     record.status = getField(record, ['STATUS', 'STATUS TRANSAKSI']);
+    record.application = getField(record, ['APLIKASI PENGIRIM', 'APLIKASI KIRIM']);
     if (source === 'ARSIP') {
         record.contact = getField(record, ['NOMOR', 'NOMOR HP', 'TARGET', 'ID PLN', 'IDPEL']);
         record.product = getField(record, ['PRODUK', 'NAMA PRODUK', 'KETERANGAN']);
@@ -208,7 +212,8 @@ function buildTokenReceiptData(record, archives) {
 }
 
 function calculateFinancials(record) {
-    const transferAmount = parseAmount(getField(record, ['TRANSFER', 'NOMINAL', 'NOMINAL TRANSFER', 'TOTAL TRANSFER']));
+    const transferNominalText = getField(record, ['TRANSFER', 'NOMINAL', 'NOMINAL TRANSFER', 'TOTAL TRANSFER']).trim();
+    const transferAmount = parseAmount(transferNominalText);
     const transferFee = parseAmount(getField(record, ['BIAYA', 'BIAYA ADMIN', 'ADMIN']));
     const total = record.source === 'TRANSFER'
         ? parseAmount(getField(record, ['JUMLAH'])) || transferAmount + transferFee
@@ -217,7 +222,11 @@ function calculateFinancials(record) {
     const fallbackProfit = record.source === 'TRANSFER'
         ? transferFee
         : parseAmount(getField(record, ['TOTAL TRANSFER'])) - parseAmount(getField(record, ['HARGA ASLI']));
-    return { amount: total, profit: modalText ? total - parseAmount(modalText) : fallbackProfit };
+    const application = transferAppSettings.find(item => normalizeHeader(item.name) === normalizeHeader(record.application));
+    const profit = record.source === 'TRANSFER' && record.application
+        ? total - (transferAmount + (application ? Number(application.fee) : 0))
+        : (modalText ? total - parseAmount(modalText) : fallbackProfit);
+    return { amount: total, profit, transferNominal: transferNominalText ? transferAmount : null };
 }
 
 function parseAmount(value) {
@@ -288,6 +297,9 @@ async function loadTransactions() {
     state.classList.remove('is-error');
     state.textContent = 'Menghubungkan ke Google Sheets...';
     try {
+        const applicationSettings = await callAdminApi('getAdminTransferAppSettings', getAdminSession());
+        if (!Array.isArray(applicationSettings)) throw new Error('Daftar aplikasi pengirim dari server tidak valid.');
+        transferAppSettings = applicationSettings;
         const [arsip, transfer, plnLookup] = await Promise.all([
             fetchSheet('ARSIP'),
             fetchSheet('TRANSFER'),
@@ -320,20 +332,34 @@ function isBetween(date, from, to) {
     return date >= from && date <= to;
 }
 
-function getTransactionFilterCriteria() {
+function readTransactionFilterCriteria() {
     const fromValue = document.getElementById('filter-from').value;
     const toValue = document.getElementById('filter-to').value;
     return {
         idSearch: document.getElementById('filter-id').value.trim().toLowerCase(),
         contactSearch: document.getElementById('filter-contact').value.replace(/\s/g, '').toLowerCase(),
-        source: document.getElementById('filter-source').value,
         from: fromValue ? startOfDay(new Date(`${fromValue}T00:00:00`)) : null,
         to: toValue ? endOfDay(new Date(`${toValue}T00:00:00`)) : null
     };
 }
 
+function getTransactionFilterCriteria() {
+    return transactionFilterCriteria;
+}
+
+function applyTransactionFilters() {
+    transactionFilterCriteria = readTransactionFilterCriteria();
+    renderFirstTransactionPage();
+}
+
+function initializeTransactionDateFilters() {
+    const today = localDateKey(new Date());
+    document.getElementById('filter-from').value = today;
+    document.getElementById('filter-to').value = today;
+    transactionFilterCriteria = readTransactionFilterCriteria();
+}
+
 function matchesTransactionFilters(record, criteria) {
-    if (criteria.source !== 'all' && record.source !== criteria.source) return false;
     if (criteria.idSearch && !String(record.id).toLowerCase().includes(criteria.idSearch)) return false;
     if (criteria.contactSearch && !String(record.contact).replace(/\s/g, '').toLowerCase().includes(criteria.contactSearch)) return false;
     if (criteria.from && (!record.date || record.date < criteria.from)) return false;
@@ -516,6 +542,16 @@ function updateSelectedTransactionsSummary() {
     }
 }
 
+function renderTransferApplicationControl(record) {
+    if (record.source !== 'TRANSFER') return '-';
+    const hasConfiguredApplication = transferAppSettings.some(item => normalizeHeader(item.name) === normalizeHeader(record.application));
+    const currentOption = record.application && !hasConfiguredApplication
+        ? `<option value="${escapeHtml(record.application)}" selected>${escapeHtml(record.application)} (tidak diatur)</option>`
+        : '';
+    const options = transferAppSettings.map(application => `<option value="${escapeHtml(application.name)}"${normalizeHeader(record.application) === normalizeHeader(application.name) ? ' selected' : ''}>${escapeHtml(application.name)}</option>`).join('');
+    return `<select class="application-select" data-action="application" data-key="${escapeHtml(record.key)}" aria-label="Pilih aplikasi pengirim untuk ${escapeHtml(record.id || '')}"><option value="">Pilih aplikasi</option>${currentOption}${options}</select>`;
+}
+
 function renderTransactionRow(record) {
     const override = readOverrides()[record.key];
     const edited = Boolean(override && Object.keys(override).some(key => {
@@ -527,19 +563,27 @@ function renderTransactionRow(record) {
     const status = statusClass(record.status);
     const statusValue = normalizedAdminStatus(record.status);
     const statusField = record.fields.find(field => ['STATUS', 'STATUSTRANSAKSI'].includes(normalizeHeader(field.label)));
+    const failureDescription = getField(record, ['KETERANGAN GAGAL', 'ALASAN GAGAL']);
     const selected = selectedAdminTransactions.has(record.key);
     return `<tr class="${selected ? 'is-selected' : ''}">
         <td>${escapeHtml(formatDate(record.date || record.dateText))}</td>
         <td><div class="copy-cell"><input type="checkbox" class="transaction-checkbox" data-action="select" data-key="${escapeHtml(record.key)}" aria-label="Pilih transaksi ${escapeHtml(record.id || '')}" ${selected ? 'checked' : ''}><span class="mono">${escapeHtml(record.id || '-')}</span><button class="icon-button copy-button" type="button" data-action="copy" data-copy="${escapeHtml(record.id || '')}" title="Salin ID TRX" aria-label="Salin ID TRX"><i class="far fa-copy"></i></button></div></td>
-        <td><span class="source-badge ${record.source === 'TRANSFER' ? 'transfer' : ''}">${record.source}</span>${edited ? '<span class="local-badge">LOKAL</span>' : ''}</td>
-        <td><div class="cell-title" title="${escapeHtml(detail)}">${escapeHtml(detail)}</div></td>
+        <td><div class="cell-title" title="${escapeHtml(detail)}">${escapeHtml(detail)}</div>${edited ? '<span class="local-badge">LOKAL</span>' : ''}</td>
         <td><div class="copy-cell"><span class="mono">${escapeHtml(record.contact || '-')}</span><button class="icon-button copy-button" type="button" data-action="copy" data-copy="${escapeHtml(record.contact || '')}" title="Salin nomor" aria-label="Salin nomor"><i class="far fa-copy"></i></button></div></td>
         <td><div class="copy-cell"><div class="cell-title" title="${escapeHtml(note)}">${escapeHtml(note || '-')}</div>${note ? `<button class="icon-button copy-button" type="button" data-action="copy" data-copy="${escapeHtml(note)}" title="Salin catatan" aria-label="Salin catatan"><i class="far fa-copy"></i></button>` : ''}</div></td>
-        <td class="mono">${escapeHtml(formatMoney(record.amount))}</td>
+        <td>${record.source === 'TRANSFER' && record.transferNominal !== null ? `<div class="copy-cell"><span class="mono">${escapeHtml(formatMoney(record.transferNominal))}</span><button class="icon-button copy-button" type="button" data-action="copy" data-copy="${record.transferNominal}" title="Salin nominal transfer" aria-label="Salin nominal transfer"><i class="far fa-copy"></i></button></div>` : '-'}</td>
+        <td>${renderTransferApplicationControl(record)}</td>
         <td class="mono">${escapeHtml(formatMoney(record.profit))}</td>
-        <td><select class="status-select ${status}" data-action="status" data-key="${escapeHtml(record.key)}" data-field="${escapeHtml(statusField.key)}" aria-label="Ubah status ${escapeHtml(record.id || '')}">
-            ${['PROSES', 'SUKSES', 'GAGAL', 'REFUND'].map(option => `<option value="${option}"${statusValue === option ? ' selected' : ''}>${option}</option>`).join('')}
-        </select></td>
+        <td class="mono">${escapeHtml(formatMoney(record.amount))}</td>
+        <td><div class="status-control">
+            <select class="status-select ${status}" data-action="status" data-key="${escapeHtml(record.key)}" data-field="${escapeHtml(statusField.key)}" aria-label="Ubah status ${escapeHtml(record.id || '')}">
+                ${['PROSES', 'SUKSES', 'GAGAL', 'REFUND'].map(option => `<option value="${option}"${statusValue === option ? ' selected' : ''}>${option}</option>`).join('')}
+            </select>
+            <div class="failed-reason-control" data-failure-control ${statusValue === 'GAGAL' ? '' : 'hidden'}>
+                <textarea data-action="failure-description" maxlength="500" placeholder="Jelaskan alasan transaksi gagal..." aria-label="Keterangan transaksi gagal">${escapeHtml(failureDescription)}</textarea>
+                <button class="button button-small failed-reason-save" type="button" data-action="save-failure-description" data-key="${escapeHtml(record.key)}">Simpan status</button>
+            </div>
+        </div></td>
         <td><div class="row-actions"><button class="icon-button" type="button" data-action="edit" data-key="${escapeHtml(record.key)}" title="Edit transaksi dan catatan" aria-label="Edit transaksi dan catatan"><i class="fas fa-pen"></i></button>${record.isToken ? `<button class="icon-button" type="button" data-action="edit-token" data-key="${escapeHtml(record.key)}" title="Edit data struk token" aria-label="Edit data struk token"><i class="fas fa-bolt"></i></button>` : ''}<button class="icon-button print-button" type="button" data-action="print" data-key="${escapeHtml(record.key)}" title="Cetak struk thermal 58 mm" aria-label="Cetak struk thermal"><i class="fas fa-print"></i></button></div></td>
     </tr>`;
 }
@@ -557,6 +601,8 @@ function renderRows() {
     const filtered = getFilteredTransactions();
     const visible = filtered.slice(0, visibleTransactionCount);
     document.getElementById('result-count').textContent = `${filtered.length.toLocaleString('id-ID')} transaksi`;
+    document.getElementById('filter-profit-total').textContent = formatMoney(filtered.reduce((sum, record) => sum + (Number(record.profit) || 0), 0));
+    document.getElementById('filter-sales-total').textContent = formatMoney(filtered.reduce((sum, record) => sum + (Number(record.amount) || 0), 0));
     elements.rows.innerHTML = visible.map(renderTransactionRow).join('');
     updateLoadMoreControl(filtered.length, visible.length);
     elements.emptyState.hidden = filtered.length > 0;
@@ -574,18 +620,93 @@ function loadMoreTransactions() {
     updateSelectedTransactionsSummary();
 }
 
-async function saveTransactionStatus(record, select) {
+async function saveTransactionStatus(record, select, failureDescription = '', saveButton = null) {
     const status = select.value;
+    const keteranganGagal = failureDescription.trim();
     const statusChangedAt = status === 'SUKSES' ? formatDeviceLocalDateTime(new Date()) : '';
     select.disabled = true;
+    if (saveButton) saveButton.disabled = true;
     try {
-        await callAdminApi('updateAdminTransactionStatus', getAdminSession(), record.source, record.id, status, statusChangedAt);
+        await callAdminApi('updateAdminTransactionStatus', getAdminSession(), record.source, record.id, status, statusChangedAt, keteranganGagal);
         await loadTransactions();
     } catch (error) {
         console.error('Gagal memperbarui status transaksi di Google Sheets:', error);
         window.alert(`Status tidak berhasil diperbarui di Google Sheets: ${error.message}`);
         select.disabled = false;
         renderRows();
+    }
+}
+
+async function saveTransactionApplication(record, select) {
+    select.disabled = true;
+    try {
+        await callAdminApi('updateAdminTransactionApplication', getAdminSession(), record.source, record.id, select.value);
+        await loadTransactions();
+    } catch (error) {
+        console.error('Gagal menyimpan aplikasi pengirim di Google Sheets:', error);
+        window.alert(`Aplikasi pengirim tidak berhasil disimpan di Google Sheets: ${error.message}`);
+        select.disabled = false;
+        renderRows();
+    }
+}
+
+function renderTransferAppSettingsEditor() {
+    const list = document.getElementById('transfer-app-settings-list');
+    list.innerHTML = transferAppSettingsDraft.map((application, index) => `
+        <div class="transfer-app-setting-row">
+            <label class="edit-field"><span>Nama aplikasi</span><input class="transfer-app-name" type="text" maxlength="50" value="${escapeHtml(application.name)}" data-index="${index}" required></label>
+            <label class="edit-field"><span>Biaya flat (Rp)</span><input class="transfer-app-fee" type="number" min="0" max="1000000000" step="1" value="${escapeHtml(application.fee)}" data-index="${index}" required></label>
+            <button class="button button-outline remove-transfer-app-button" type="button" data-index="${index}" aria-label="Hapus ${escapeHtml(application.name || 'aplikasi')}">Hapus</button>
+        </div>`).join('');
+}
+
+function openTransferAppSettings() {
+    transferAppSettingsDraft = transferAppSettings.map(application => ({ ...application }));
+    document.getElementById('transfer-app-settings-message').textContent = '';
+    renderTransferAppSettingsEditor();
+    document.getElementById('transfer-app-settings-dialog').showModal();
+}
+
+async function saveTransferAppSettings(event) {
+    event.preventDefault();
+    const message = document.getElementById('transfer-app-settings-message');
+    const applications = [...document.querySelectorAll('.transfer-app-setting-row')].map(row => ({
+        name: row.querySelector('.transfer-app-name').value.trim(),
+        fee: Number(row.querySelector('.transfer-app-fee').value)
+    }));
+    const seenNames = new Set();
+    for (const application of applications) {
+        const normalizedName = normalizeHeader(application.name);
+        if (!normalizedName || application.name.length > 50) {
+            message.textContent = 'Isi nama setiap aplikasi (maksimal 50 karakter).';
+            return;
+        }
+        if (seenNames.has(normalizedName)) {
+            message.textContent = `Nama aplikasi "${application.name}" tidak boleh duplikat.`;
+            return;
+        }
+        if (!Number.isSafeInteger(application.fee) || application.fee < 0 || application.fee > 1000000000) {
+            message.textContent = `Biaya "${application.name}" harus berupa angka bulat dari Rp0 sampai Rp1.000.000.000.`;
+            return;
+        }
+        seenNames.add(normalizedName);
+    }
+
+    const saveButton = document.getElementById('save-transfer-app-settings');
+    saveButton.disabled = true;
+    message.textContent = 'Menyimpan pengaturan...';
+    try {
+        const savedApplications = await callAdminApi('saveAdminTransferAppSettings', getAdminSession(), applications);
+        if (!Array.isArray(savedApplications)) throw new Error('Server tidak mengembalikan pengaturan aplikasi yang valid.');
+        transferAppSettings = savedApplications;
+        transactions.forEach(record => Object.assign(record, calculateFinancials(record)));
+        document.getElementById('transfer-app-settings-dialog').close();
+        renderAll();
+    } catch (error) {
+        console.error('Gagal menyimpan pengaturan aplikasi:', error);
+        message.textContent = `Pengaturan tidak berhasil disimpan: ${error.message}`;
+    } finally {
+        saveButton.disabled = false;
     }
 }
 
@@ -1160,20 +1281,31 @@ function bindEvents() {
         openStandalonePrinter();
     });
     document.getElementById('test-print-button').addEventListener('click', testPrinter);
+    const transferAppSettingsDialog = document.getElementById('transfer-app-settings-dialog');
+    document.getElementById('transfer-app-settings-button').addEventListener('click', openTransferAppSettings);
+    document.getElementById('transfer-app-settings-form').addEventListener('submit', saveTransferAppSettings);
+    document.getElementById('close-transfer-app-settings').addEventListener('click', () => transferAppSettingsDialog.close());
+    document.getElementById('cancel-transfer-app-settings').addEventListener('click', () => transferAppSettingsDialog.close());
+    document.getElementById('add-transfer-app-button').addEventListener('click', () => {
+        transferAppSettingsDraft.push({ name: '', fee: 0 });
+        renderTransferAppSettingsEditor();
+        document.querySelector('.transfer-app-setting-row:last-child .transfer-app-name')?.focus();
+    });
+    document.getElementById('transfer-app-settings-list').addEventListener('click', event => {
+        const button = event.target.closest('.remove-transfer-app-button');
+        if (!button) return;
+        transferAppSettingsDraft.splice(Number(button.dataset.index), 1);
+        renderTransferAppSettingsEditor();
+    });
+    transferAppSettingsDialog.addEventListener('click', event => {
+        if (event.target === transferAppSettingsDialog) transferAppSettingsDialog.close();
+    });
     document.getElementById('close-print-settings').addEventListener('click', () => printSettingsDialog.close());
     document.getElementById('close-print-settings-footer').addEventListener('click', () => printSettingsDialog.close());
     printSettingsDialog.addEventListener('click', event => {
         if (event.target === printSettingsDialog) printSettingsDialog.close();
     });
-    document.getElementById('reset-filters').addEventListener('click', () => {
-        ['filter-id', 'filter-contact', 'filter-from', 'filter-to'].forEach(id => { document.getElementById(id).value = ''; });
-        document.getElementById('filter-source').value = 'all';
-        renderFirstTransactionPage();
-    });
-    ['filter-id', 'filter-contact', 'filter-from', 'filter-to', 'filter-source'].forEach(id => {
-        document.getElementById(id).addEventListener('input', renderFirstTransactionPage);
-        document.getElementById(id).addEventListener('change', renderFirstTransactionPage);
-    });
+    document.getElementById('search-filters').addEventListener('click', applyTransactionFilters);
     document.querySelectorAll('.period-button').forEach(button => button.addEventListener('click', () => selectPeriod(button.dataset.period)));
     document.getElementById('apply-report-range').addEventListener('click', applyCustomReportRange);
     document.getElementById('export-button').addEventListener('click', exportExcelWorkbook);
@@ -1200,6 +1332,13 @@ function bindEvents() {
         }
         const record = transactions.find(item => item.key === button.dataset.key);
         if (!record) return;
+        if (button.dataset.action === 'save-failure-description') {
+            const statusControl = button.closest('.status-control');
+            const select = statusControl.querySelector('select[data-action="status"]');
+            const description = statusControl.querySelector('[data-action="failure-description"]').value;
+            saveTransactionStatus(record, select, description, button);
+            return;
+        }
         if (button.dataset.action === 'edit-token') openTokenReceiptEdit(record);
         if (button.dataset.action === 'edit') openEdit(record);
         if (button.dataset.action === 'print') printRecord(record);
@@ -1213,10 +1352,25 @@ function bindEvents() {
             updateSelectedTransactionsSummary();
             return;
         }
+        const applicationSelect = event.target.closest('select[data-action="application"]');
+        if (applicationSelect) {
+            const record = transactions.find(item => item.key === applicationSelect.dataset.key);
+            if (record) saveTransactionApplication(record, applicationSelect);
+            return;
+        }
         const select = event.target.closest('select[data-action="status"]');
         if (!select) return;
         const record = transactions.find(item => item.key === select.dataset.key);
-        if (record) saveTransactionStatus(record, select);
+        if (!record) return;
+        if (select.value === 'GAGAL') {
+            const failureControl = select.closest('.status-control').querySelector('[data-failure-control]');
+            select.classList.remove('pending', 'success', 'refund');
+            select.classList.add('failed');
+            failureControl.hidden = false;
+            failureControl.querySelector('[data-action="failure-description"]').focus();
+            return;
+        }
+        saveTransactionStatus(record, select);
     });
     elements.editForm.addEventListener('submit', saveLocalEdit);
     elements.tokenEditForm.addEventListener('submit', saveTokenReceiptEdit);
@@ -1230,6 +1384,7 @@ function bindEvents() {
     elements.tokenEditDialog.addEventListener('close', () => { activeTokenEdit = null; });
 }
 
+initializeTransactionDateFilters();
 bindEvents();
 showAuthMode();
 restoreAdminSession();

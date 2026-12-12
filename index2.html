@@ -344,8 +344,11 @@
             <span class="text-[8px] font-black uppercase">Produk</span>
         </a>
         
-        <button onclick="bukaModalRiwayat()" class="flex-1 flex flex-col items-center gap-1 text-gray-400 py-2">
-            <i class="fas fa-history text-xl"></i>
+        <button id="btn-riwayat-transfer" onclick="bukaModalRiwayat()" aria-label="Riwayat transfer" class="flex-1 flex flex-col items-center gap-1 text-gray-400 py-2">
+            <span class="relative">
+                <i class="fas fa-history text-xl"></i>
+                <span id="badge-riwayat-transfer" class="hidden absolute -top-2 -right-3 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[9px] font-black leading-4 text-center shadow-sm"></span>
+            </span>
             <span class="text-[8px] font-black uppercase">Riwayat</span>
         </button>
         

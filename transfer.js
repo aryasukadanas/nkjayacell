@@ -10,6 +10,8 @@ let databaseArsipHeaders = [];
 let focusAfterAlert = null;
 const riwayatTransferTerpilih = new Set();
 const BATAS_KYC_TRANSFER = 2000000;
+const BATAS_WAKTU_TRANSFER_MS = 5 * 60 * 1000;
+let timerHitungMundurRiwayatTransfer = null;
 const fallbackBankList = [
     'ALLO BANK', 'BCA', 'BLU BCA', 'BNI', 'BRI', 'BSI', 'DANA', 'GOPAY',
     'JAGO', 'JENIUS', 'LINKAJA', 'MANDIRI', 'NEOBANK', 'OVO', 'SEABANK', 'SHOPEEPAY'
@@ -156,6 +158,7 @@ async function fetchTarifAdminBank() {
             renderDaftarBank();
         }
     }
+    perbaruiBadgeRiwayatTransfer();
 }
 
 /**
@@ -555,8 +558,9 @@ function simpanKeRiwayat(idTransaksi, bank, norek, nama, nominal, admin, catatan
         tanggal: tanggalFormat,
         nominal: nominal,
         admin: admin, // Biaya admin juga disimpan
-    waktu: jamFormat, // Waktu juga disimpan
-    catatan
+        waktu: jamFormat, // Waktu juga disimpan
+        dibuatPada: waktuHariIni.getTime(),
+        catatan
     };
 
     riwayat.unshift(transaksiBaru);
@@ -565,6 +569,7 @@ function simpanKeRiwayat(idTransaksi, bank, norek, nama, nominal, admin, catatan
         riwayat = riwayat.slice(0, 20);
     }
     localStorage.setItem('nk_transfer_history', JSON.stringify(riwayat));
+    perbaruiBadgeRiwayatTransfer();
 }
 
 function nilaiNominalRiwayat(value) {
@@ -633,6 +638,104 @@ function pilihSemuaRiwayatVisible(selectAll) {
         toggleRiwayatDipilih(checkbox);
     });
     perbaruiRingkasanRiwayatTransfer();
+}
+
+function ambilWaktuDibuatRiwayatTransfer(item) {
+    const waktuTersimpan = Number(item.dibuatPada);
+    if (Number.isFinite(waktuTersimpan) && waktuTersimpan > 0) return waktuTersimpan;
+
+    const tanggal = String(item.tanggal || '').match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
+    const waktu = String(item.waktu || '').match(/(\d{1,2})[.:](\d{2})/);
+    if (!tanggal || !waktu) return 0;
+
+    const nomorBulan = {
+        jan: 0, januari: 0, feb: 1, februari: 1, mar: 2, maret: 2,
+        apr: 3, april: 3, mei: 4, jun: 5, juni: 5, jul: 6, juli: 6,
+        agu: 7, agustus: 7, sep: 8, september: 8, okt: 9, oktober: 9,
+        nov: 10, november: 10, des: 11, desember: 11
+    };
+    const bulan = nomorBulan[tanggal[2].toLowerCase()];
+    if (bulan === undefined) return 0;
+
+    const timestamp = new Date(
+        Number(tanggal[3]),
+        bulan,
+        Number(tanggal[1]),
+        Number(waktu[1]),
+        Number(waktu[2])
+    ).getTime();
+    return Number.isFinite(timestamp) ? timestamp : 0;
+}
+
+function statusFinalRiwayatTransfer(item, statusMap) {
+    const noRekRiwayat = String(item.norek || '').replace(/\D/g, '');
+    const statusSumber = statusMap[normalisasiIdTransfer(item.id)] || statusMap[noRekRiwayat] || 'PROSES';
+    let statusFinal = statusSumber;
+
+    if (statusFinal.includes('LUNAS') || statusFinal.includes('SUKSES')) statusFinal = 'SUKSES';
+    if (statusFinal.includes('PENDING') || statusFinal.includes('PROSES') || statusFinal.includes('DIPROSES')) statusFinal = 'PROSES';
+    if (statusFinal.includes('GAGAL') || statusFinal.includes('FAILED') || statusFinal.includes('EXPIRED')) statusFinal = 'GAGAL';
+
+    const dibuatPada = ambilWaktuDibuatRiwayatTransfer(item);
+    const deadline = dibuatPada > 0 ? dibuatPada + BATAS_WAKTU_TRANSFER_MS : 0;
+    const sudahExpired = statusSumber.includes('EXPIRED')
+        || (statusFinal === 'PROSES' && deadline > 0 && deadline <= Date.now());
+    return {
+        status: sudahExpired ? 'GAGAL' : statusFinal,
+        sudahExpired,
+        deadline
+    };
+}
+
+function perbaruiBadgeRiwayatTransfer() {
+    const badge = document.getElementById('badge-riwayat-transfer');
+    const tombol = document.getElementById('btn-riwayat-transfer');
+    if (!badge || !tombol) return;
+
+    const riwayat = JSON.parse(localStorage.getItem('nk_transfer_history')) || [];
+    const statusMap = {};
+    databaseArsip.forEach(cols => {
+        const idTransaksi = normalisasiIdTransfer(cols[0]);
+        const nomorTujuan = cols[4]?.replace(/\D/g, '');
+        const status = cols[9]?.trim().toUpperCase();
+        if (idTransaksi && status) statusMap[idTransaksi] = status;
+        if (nomorTujuan && status) statusMap[nomorTujuan] = status;
+    });
+
+    const jumlahProses = riwayat.reduce((jumlah, item) => (
+        statusFinalRiwayatTransfer(item, statusMap).status === 'PROSES' ? jumlah + 1 : jumlah
+    ), 0);
+    badge.textContent = jumlahProses > 99 ? '99+' : String(jumlahProses);
+    badge.classList.toggle('hidden', jumlahProses === 0);
+    tombol.setAttribute(
+        'aria-label',
+        jumlahProses > 0 ? `Riwayat transfer, ${jumlahProses} transaksi dalam proses` : 'Riwayat transfer'
+    );
+}
+
+function perbaruiHitungMundurRiwayatTransfer() {
+    const hitungMundur = document.querySelectorAll('[data-transfer-countdown]');
+    if (hitungMundur.length === 0) {
+        if (timerHitungMundurRiwayatTransfer) {
+            clearInterval(timerHitungMundurRiwayatTransfer);
+            timerHitungMundurRiwayatTransfer = null;
+        }
+        return;
+    }
+
+    const sekarang = Date.now();
+    const adaYangKedaluwarsa = [...hitungMundur].some(element => {
+        const sisaMs = Number(element.dataset.deadline) - sekarang;
+        if (sisaMs <= 0) return true;
+
+        const sisaDetik = Math.ceil(sisaMs / 1000);
+        const menit = Math.floor(sisaDetik / 60).toString().padStart(2, '0');
+        const detik = (sisaDetik % 60).toString().padStart(2, '0');
+        element.textContent = `${menit}:${detik}`;
+        return false;
+    });
+
+    if (adaYangKedaluwarsa) renderRiwayatUI();
 }
 
 /**
@@ -716,13 +819,17 @@ function renderRiwayatUI() {
 
     const riwayatHTML = riwayatTerfilter.map(item => {
         item.catatan = item.catatan || catatanMap[normalisasiIdTransfer(item.id)] || '';
-        const noRekRiwayat = item.norek.replace(/\D/g, ''); // [FIX] Hapus SEMUA karakter selain angka agar formatnya bersih dan konsisten.
-        let statusFinal = statusMap[normalisasiIdTransfer(item.id)] || statusMap[noRekRiwayat] || "PROSES"; // Prioritaskan pencocokan via ID Transaksi
-
-        // [FIX] Standarisasi label status
-        if (statusFinal.includes("LUNAS") || statusFinal.includes("SUKSES")) statusFinal = "SUKSES";
-        if (statusFinal.includes("PENDING")) statusFinal = "PROSES";
-        if (statusFinal.includes("GAGAL") || statusFinal.includes("FAILED")) statusFinal = "GAGAL";
+        const { status: statusFinal, sudahExpired, deadline: deadlineTransfer } = statusFinalRiwayatTransfer(item, statusMap);
+        const pengingatTransferHTML = statusFinal === "PROSES"
+            ? `
+                <div class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] font-bold text-amber-800">
+                    <p><i class="fas fa-exclamation-circle mr-1"></i> Segera lakukan penyetoran ke admin agar transaksi dapat diproses.</p>
+                    ${deadlineTransfer ? `<p class="mt-1">Batas waktu penyetoran: <span data-transfer-countdown data-deadline="${deadlineTransfer}" class="font-black tabular-nums">05:00</span></p>` : ''}
+                </div>
+            `
+            : sudahExpired
+                ? '<p class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[10px] font-bold text-rose-700"><i class="fas fa-clock mr-1"></i> Expired — batas waktu penyetoran telah habis.</p>'
+                : '';
 
         let badgeClass = "bg-amber-50 text-amber-700 border-amber-100 animate-pulse";
         let iconClass = "fa-spinner animate-spin";
@@ -771,6 +878,7 @@ function renderRiwayatUI() {
             <div class="text-[9px] text-gray-400 font-semibold">
                 ${item.tanggal || ''} - ${item.waktu || ''}
             </div>
+            ${pengingatTransferHTML}
             <div class="flex justify-between items-end pt-1 border-t border-gray-50">
                 <div class="text-[10px] text-gray-400 font-semibold">
                     No. Rek: <span class="text-gray-700 font-black tracking-wider">${item.norek}</span>
@@ -799,6 +907,10 @@ function renderRiwayatUI() {
         </div>
     `;
     perbaruiRingkasanRiwayatTransfer();
+    perbaruiBadgeRiwayatTransfer();
+    if (timerHitungMundurRiwayatTransfer) clearInterval(timerHitungMundurRiwayatTransfer);
+    timerHitungMundurRiwayatTransfer = setInterval(perbaruiHitungMundurRiwayatTransfer, 1000);
+    perbaruiHitungMundurRiwayatTransfer();
 }
 
 /**
@@ -1627,6 +1739,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Jalankan banner slider khusus untuk halaman transfer (index2.html)
     setupBannerSlider();
+    perbaruiBadgeRiwayatTransfer();
+    setInterval(perbaruiBadgeRiwayatTransfer, 1000);
 
     // [FIX] Panggil fetch data setelah semua elemen DOM siap
     // Ini memastikan semua data (bank, status) diambil dari awal.

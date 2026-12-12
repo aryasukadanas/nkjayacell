@@ -3,7 +3,8 @@
 ## Perubahan yang disiapkan
 
 - `admin.html`, `admin.css`, dan `admin.js` berisi tampilan login username/password, logout, sesi persisten 30 hari yang diperpanjang saat dipakai, serta pembacaan data admin lewat `google.script.run`.
-- `apps-script-admin-auth.gs` berisi fungsi server untuk login, validasi/logout sesi, pembatasan percobaan login, pembacaan sheet admin, penyimpanan order produk/game ke `ARSIP`, penyimpanan nomor token ke sheet `ARSIP`, dan pembaruan status transaksi setelah sesi diverifikasi.
+- `apps-script-admin-auth.gs` berisi fungsi server untuk login, validasi/logout sesi, pembatasan percobaan login, pembacaan sheet admin, penyimpanan order produk/game ke `ARSIP`, penyimpanan nomor token ke sheet `ARSIP`, pembaruan status transaksi, dan pengaturan aplikasi pengirim setelah sesi diverifikasi.
+- Pengaturan aplikasi pengirim (nama aplikasi dan biaya flat) tersimpan di Script Properties melalui panel; nilai awal biaya tiap aplikasi adalah Rp0 dan dapat diubah dari **Pengaturan aplikasi**. Pilihan aplikasi pada transaksi disimpan ke kolom `APLIKASI PENGIRIM` di sheet `Transfer`; kolom baru dibuat di ujung sheet saat aplikasi pertama kali disimpan. Laba transfer dihitung sebagai jumlah bayar - (nominal transfer + biaya aplikasi).
 - Panel rekap menampilkan ringkasan transaksi, kartu transaksi responsif, salin ID/nomor, ubah status, edit catatan, dan cetak struk thermal 58 mm. Perubahan status ditulis ke Google Sheets; edit detail lainnya tetap tersimpan lokal di browser/perangkat.
 - Cetak Bluetooth dijalankan pada halaman HTTPS mandiri `https://aryasukadanas.github.io/nkjayacell/admin-printer.html`, bukan di iframe Google Apps Script. Tombol cetak membuka halaman itu dengan ID transaksi dan sumber sheet sebagai parameter. Halaman printer mencari ID tersebut di CSV publik spreadsheet, menampilkan pratinjau struk, lalu mengirimkannya ke printer Bluetooth melalui browser yang mendukung Web Bluetooth. Halaman printer menyediakan tombol untuk kembali ke panel admin dan hanya mencetak struk transaksi.
 
@@ -26,7 +27,7 @@ Gunakan hanya URL halaman printer milik website yang Anda percaya, karena data t
 
 ## Memasang ke project Apps Script
 
-1. Di editor Apps Script, tambahkan isi terbaru `apps-script-admin-auth.gs` sebagai file `.gs` baru. Fungsi `saveProductOrder` diperlukan agar checkout yang dijalankan di HtmlService dapat menulis order langsung ke `ARSIP`.
+1. Di editor Apps Script, salin isi terbaru `apps-script-admin-auth.gs` ke file `.gs` panel admin. Fungsi `saveProductOrder` diperlukan agar checkout yang dijalankan di HtmlService dapat menulis order langsung ke `ARSIP`.
 2. Buat file HTML bernama `admin`. Salin isi `admin.html` ke file tersebut. Kode `<?!= ... ?>` di dalamnya harus tetap ada.
 3. Buat file HTML bernama `admin-css`. Salin isi `admin.css` ke dalam file tersebut, dibungkus dengan `<style>` dan `</style>`.
 4. Buat file HTML bernama `admin-js`. Salin isi `admin.js` ke dalam file tersebut, dibungkus dengan `<script>` dan `</script>`.

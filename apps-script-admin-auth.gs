@@ -2,6 +2,13 @@ const ADMIN_SESSION_PREFIX = 'NKJC_ADMIN_SESSION_';
 const ADMIN_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const ADMIN_LOGIN_ATTEMPT_TTL_SECONDS = 15 * 60;
 const ADMIN_MAX_LOGIN_ATTEMPTS = 10;
+const ADMIN_TRANSFER_APP_SETTINGS_PROPERTY = 'ADMIN_TRANSFER_APP_SETTINGS';
+const DEFAULT_ADMIN_TRANSFER_APPS_ = [
+  { name: 'BRILINK', fee: 0 },
+  { name: 'BUKU AGEN', fee: 0 },
+  { name: 'MITRA SHOPEE', fee: 0 },
+  { name: 'MITRA BUKALAPAK', fee: 0 }
+];
 
 function serveAdminPanel_() {
   return HtmlService.createTemplateFromFile('admin')
@@ -66,6 +73,109 @@ function getAdminSheetCsv(token, source) {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
   if (!sheet) throw new Error(`Sheet "${sheetName}" tidak ditemukan.`);
   return sheet.getDataRange().getDisplayValues().map(row => row.map(csvEscape_).join(',')).join('\r\n');
+}
+
+function getAdminTransferAppSettings(token) {
+  if (!readAdminSession_(token)) throw new Error('Sesi admin tidak valid atau telah kedaluwarsa.');
+  return readAdminTransferAppSettings_();
+}
+
+function saveAdminTransferAppSettings(token, applications) {
+  if (!readAdminSession_(token)) throw new Error('Sesi admin tidak valid atau telah kedaluwarsa.');
+  if (!Array.isArray(applications) || applications.length > 30) {
+    throw new Error('Daftar aplikasi tidak valid. Maksimal 30 aplikasi.');
+  }
+
+  const seenNames = new Set();
+  const validatedApplications = applications.map(application => {
+    const name = String(application && application.name || '').trim();
+    const fee = Number(application && application.fee);
+    const normalizedName = normalizeAdminHeader_(name);
+    if (!name || name.length > 50 || !normalizedName) {
+      throw new Error('Nama aplikasi wajib diisi dan maksimal 50 karakter.');
+    }
+    if (seenNames.has(normalizedName)) throw new Error(`Nama aplikasi "${name}" duplikat.`);
+    if (!Number.isSafeInteger(fee) || fee < 0 || fee > 1000000000) {
+      throw new Error(`Biaya aplikasi "${name}" harus berupa angka bulat dari Rp0 sampai Rp1.000.000.000.`);
+    }
+    seenNames.add(normalizedName);
+    return { name, fee };
+  });
+
+  PropertiesService.getScriptProperties().setProperty(
+    ADMIN_TRANSFER_APP_SETTINGS_PROPERTY,
+    JSON.stringify(validatedApplications)
+  );
+  return validatedApplications;
+}
+
+function updateAdminTransactionApplication(token, source, transactionId, applicationName) {
+  if (!readAdminSession_(token)) throw new Error('Sesi admin tidak valid atau telah kedaluwarsa.');
+
+  const requestedSource = String(source || '').trim().toUpperCase();
+  if (requestedSource !== 'TRANSFER') {
+    throw new Error('Pilihan aplikasi hanya dapat disimpan untuk transaksi transfer.');
+  }
+
+  const requestedName = String(applicationName || '').trim();
+  const applications = readAdminTransferAppSettings_();
+  const selectedApplication = requestedName
+    ? applications.find(application => normalizeAdminHeader_(application.name) === normalizeAdminHeader_(requestedName))
+    : null;
+  if (requestedName && !selectedApplication) throw new Error('Aplikasi tidak tersedia. Muat ulang panel lalu coba lagi.');
+
+  const normalizedId = normalizeAdminHeader_(transactionId);
+  if (!normalizedId) throw new Error('ID transaksi wajib diisi.');
+  const sheetName = adminSheetName_(requestedSource);
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
+  if (!sheet) throw new Error(`Sheet "${sheetName}" tidak ditemukan.`);
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) throw new Error('Sheet sedang diperbarui. Tunggu sebentar lalu coba lagi.');
+  try {
+    const values = sheet.getDataRange().getDisplayValues();
+    if (!values.length) throw new Error(`Sheet "${sheetName}" kosong.`);
+
+    const headers = values[0].map(normalizeAdminHeader_);
+    const idColumn = headers.findIndex(header => ['IDTRANSAKSI', 'IDTRX', 'ID'].includes(header));
+    if (idColumn < 0) throw new Error(`Kolom ID transaksi tidak ditemukan pada sheet "${sheetName}".`);
+
+    const matchingRows = [];
+    for (let rowIndex = 1; rowIndex < values.length; rowIndex += 1) {
+      if (normalizeAdminHeader_(values[rowIndex][idColumn]) === normalizedId) matchingRows.push(rowIndex + 1);
+    }
+    if (!matchingRows.length) throw new Error(`Transaksi ${transactionId} tidak ditemukan di sheet "${sheetName}". Muat ulang data.`);
+    if (matchingRows.length > 1) throw new Error(`ID ${transactionId} muncul lebih dari sekali di sheet "${sheetName}"; aplikasi tidak disimpan.`);
+
+    let applicationColumn = headers.findIndex(header => ['APLIKASIPENGIRIM', 'APLIKASIKIRIM'].includes(header));
+    if (applicationColumn < 0) {
+      applicationColumn = sheet.getLastColumn();
+      sheet.getRange(1, applicationColumn + 1).setValue('APLIKASI PENGIRIM');
+    }
+
+    const applicationCell = sheet.getRange(matchingRows[0], applicationColumn + 1);
+    applicationCell.setNumberFormat('@');
+    if (selectedApplication) applicationCell.setValue(selectedApplication.name);
+    else applicationCell.clearContent();
+    SpreadsheetApp.flush();
+    return { source: requestedSource, id: String(transactionId), application: selectedApplication ? selectedApplication.name : '' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function readAdminTransferAppSettings_() {
+  const serialized = PropertiesService.getScriptProperties().getProperty(ADMIN_TRANSFER_APP_SETTINGS_PROPERTY);
+  if (!serialized) return DEFAULT_ADMIN_TRANSFER_APPS_.map(application => ({ ...application }));
+  let applications;
+  try {
+    applications = JSON.parse(serialized);
+  } catch (error) {
+    console.error('Pengaturan aplikasi admin tersimpan dalam format yang tidak valid:', error);
+    throw new Error('Pengaturan aplikasi tersimpan tidak dapat dibaca. Hubungi administrator.');
+  }
+  if (!Array.isArray(applications)) throw new Error('Format pengaturan aplikasi tersimpan tidak valid.');
+  return applications;
 }
 
 function saveProductOrder(data) {
@@ -161,7 +271,7 @@ function saveAdminTokenNumber(token, transactionId, serialNumber) {
   }
 }
 
-function updateAdminTransactionStatus(token, source, transactionId, status, deviceLocalDateTime) {
+function updateAdminTransactionStatus(token, source, transactionId, status, deviceLocalDateTime, failureDescription) {
   if (!readAdminSession_(token)) throw new Error('Sesi admin tidak valid atau telah kedaluwarsa.');
 
   const requestedSource = String(source || '').trim().toUpperCase();
@@ -178,6 +288,10 @@ function updateAdminTransactionStatus(token, source, transactionId, status, devi
   }[normalizedStatus];
   if (!sheetStatus) {
     throw new Error('Status transaksi tidak valid.');
+  }
+  const normalizedFailureDescription = String(failureDescription || '').trim();
+  if (normalizedFailureDescription.length > 500) {
+    throw new Error('Keterangan gagal maksimal 500 karakter.');
   }
 
   const normalizedId = normalizeAdminHeader_(transactionId);
@@ -211,6 +325,17 @@ function updateAdminTransactionStatus(token, source, transactionId, status, devi
     if (matchingRows.length > 1) throw new Error(`ID ${transactionId} muncul lebih dari sekali di sheet "${sheetName}"; status tidak diubah untuk menghindari salah transaksi.`);
 
     const rowNumber = matchingRows[0];
+    if (normalizedStatus === 'GAGAL') {
+      let failureDescriptionColumn = headers.indexOf('KETERANGANGAGAL');
+      if (failureDescriptionColumn < 0) {
+        failureDescriptionColumn = sheet.getLastColumn();
+        sheet.getRange(1, failureDescriptionColumn + 1).setValue('KETERANGAN GAGAL');
+      }
+      const failureDescriptionCell = sheet.getRange(rowNumber, failureDescriptionColumn + 1);
+      failureDescriptionCell.setNumberFormat('@');
+      failureDescriptionCell.setValue(normalizedFailureDescription);
+    }
+
     const previousStatus = String(values[rowNumber - 1][statusColumn] || '').trim().toUpperCase();
     const shouldSaveSuccessTime = normalizedStatus === 'SUKSES' && !/SUKSES|LUNAS|BERHASIL/.test(previousStatus);
     let successTime = '';
