@@ -7,7 +7,7 @@
     <link rel="manifest" href="manifest.json">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <link rel="stylesheet" href="index2.css">
+    <link rel="stylesheet" href="index2.css?v=20261218-receipt-layout">
     <!-- [FIX] Tambahkan CSS Tom-Select untuk styling dropdown bank -->
     <link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.css" rel="stylesheet">
 
@@ -288,34 +288,58 @@
                class="w-full h-full bg-transparent text-base font-black text-gray-700 placeholder:text-gray-200 tracking-wide border-0 outline-none ring-0 focus:ring-0">
     </div>
 
-                <div id="rincian-pembayaran-container" class="bg-gray-50 p-5 rounded-[2rem] border border-gray-100 space-y-3 hidden">
-                    <span class="block text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1 mb-1">Rincian Pembayaran</span>
-                    
-                    <div class="flex justify-between items-center text-sm font-bold text-gray-600">
-                        <span>Tujuan Transfer</span>
-                        <span id="rincian-tujuan" class="font-black text-gray-700">-</span>
+                <div id="rincian-pembayaran-container" class="payment-receipt hidden">
+                    <div class="payment-receipt__header">
+                        <div>
+                            <h3 class="payment-receipt__title">Konfirmasi Transfer</h3>
+                        </div>
+                        <span class="payment-receipt__icon" aria-hidden="true"><i class="fas fa-receipt"></i></span>
                     </div>
 
-                    <div id="rincian-catatan-container" class="hidden justify-between items-center text-sm font-bold text-gray-600">
-                        <span>Catatan Pesan Penerima</span>
-                        <span id="rincian-catatan" class="font-black text-gray-700 text-right"></span>
+                    <div class="payment-receipt__section">
+                        <div class="payment-receipt__row">
+                            <span>Bank Tujuan</span>
+                            <span class="payment-receipt__colon" aria-hidden="true">:</span>
+                            <strong id="rincian-bank">-</strong>
+                        </div>
+                        <div class="payment-receipt__row">
+                            <span>No. Rekening</span>
+                            <span class="payment-receipt__colon" aria-hidden="true">:</span>
+                            <strong id="rincian-no-rekening" class="payment-receipt__account">-</strong>
+                        </div>
+                        <div class="payment-receipt__row">
+                            <span>Nama</span>
+                            <span class="payment-receipt__colon" aria-hidden="true">:</span>
+                            <strong id="rincian-nama">-</strong>
+                        </div>
+                        <div id="rincian-catatan-container" class="payment-receipt__row hidden">
+                            <span>Catatan Penerima</span>
+                            <span class="payment-receipt__colon" aria-hidden="true">:</span>
+                            <strong id="rincian-catatan">-</strong>
+                        </div>
                     </div>
-                    
-                    <div class="flex justify-between items-center text-sm font-bold text-gray-600">
-                        <span>Nominal Transfer</span>
-                        <span id="rincian-nominal" class="font-black text-gray-700">Rp 0</span>
+
+                    <hr class="payment-receipt__divider">
+
+                    <div class="payment-receipt__section payment-receipt__costs">
+                        <div class="payment-receipt__row">
+                            <span>Nominal Transfer</span>
+                            <span class="payment-receipt__colon" aria-hidden="true">:</span>
+                            <strong id="rincian-nominal">Rp 0</strong>
+                        </div>
+                        <div class="payment-receipt__row">
+                            <span>Biaya Admin</span>
+                            <span class="payment-receipt__colon" aria-hidden="true">:</span>
+                            <strong id="rincian-admin">Rp 5.000</strong>
+                        </div>
                     </div>
-                    
-                    <div class="flex justify-between items-center text-sm font-bold text-gray-600">
-                        <span>Biaya Admin (+)</span>
-                        <span id="rincian-admin" class="font-black text-gray-700">Rp 5.000</span>
-                    </div>
-                    
-                    <hr class="border-dashed border-gray-200">
-                    
-                    <div class="flex justify-between items-center text-base font-black text-slate-900">
+
+                    <hr class="payment-receipt__divider payment-receipt__divider--total">
+
+                    <div class="payment-receipt__row payment-receipt__total">
                         <span>Total Bayar</span>
-                        <span id="rincian-total" class="text-blue-600 text-lg">Rp 5.000</span>
+                        <span class="payment-receipt__colon" aria-hidden="true">:</span>
+                        <strong id="rincian-total">Rp 5.000</strong>
                     </div>
                 </div>
 
@@ -388,49 +412,67 @@
                 <div class="text-center mb-4">
                     <img src="strukatm.png" alt="Logo ATM Bersama" class="w-full max-w-xs h-auto mx-auto mb-3 object-contain">
                     <h2 id="struk-status-judul" class="font-black text-blue-600 text-lg"></h2>
-                    <p id="struk-waktu" class="text-xs text-gray-500 font-medium"></p>
                 </div>
 
                 <div class="border-t border-dashed border-gray-200 py-3 text-xs space-y-2.5">
                     <div id="struk-id-container"></div>
+                    <div class="payment-receipt__row">
+                        <span class="text-gray-500 font-medium">Tanggal</span>
+                        <span class="payment-receipt__colon" aria-hidden="true">:</span>
+                        <span id="struk-tanggal" class="font-bold text-gray-800"></span>
+                    </div>
+                    <div class="payment-receipt__row">
+                        <span class="text-gray-500 font-medium">Waktu</span>
+                        <span class="payment-receipt__colon" aria-hidden="true">:</span>
+                        <span id="struk-waktu" class="font-bold text-gray-800"></span>
+                    </div>
 
                     <div class="pt-1">
                         <p class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 mb-2">Data Penerima</p>
                         <div class="space-y-2">
-                            <div class="flex justify-between gap-3">
+                            <div class="payment-receipt__row">
                                 <span class="text-gray-500 font-medium">Bank Tujuan</span>
-                                <span id="struk-bank-tujuan" class="font-bold text-gray-800 text-right uppercase"></span>
+                                <span class="payment-receipt__colon" aria-hidden="true">:</span>
+                                <strong id="struk-bank-tujuan" class="text-gray-800 uppercase"></strong>
                             </div>
-                            <div class="flex justify-between gap-3">
+                            <div class="payment-receipt__row">
                                 <span class="text-gray-500 font-medium">No. Rekening</span>
-                                <span id="struk-no-rekening" class="font-bold text-gray-800 text-right"></span>
+                                <span class="payment-receipt__colon" aria-hidden="true">:</span>
+                                <strong id="struk-no-rekening" class="text-gray-800 payment-receipt__account"></strong>
                             </div>
-                            <div class="flex justify-between gap-3">
+                            <div class="payment-receipt__row">
                                 <span class="text-gray-500 font-medium">Nama</span>
-                                <span id="struk-nama-penerima" class="font-bold text-gray-800 text-right uppercase"></span>
+                                <span class="payment-receipt__colon" aria-hidden="true">:</span>
+                                <strong id="struk-nama-penerima" class="text-gray-800 uppercase"></strong>
                             </div>
-                            <div id="struk-catatan-container" class="hidden justify-between gap-3">
+                            <div id="struk-catatan-container" class="payment-receipt__row hidden">
                                 <span class="text-gray-500 font-medium">Catatan</span>
-                                <span id="struk-catatan" class="font-bold text-gray-800 text-right"></span>
+                                <span class="payment-receipt__colon" aria-hidden="true">:</span>
+                                <strong id="struk-catatan" class="text-gray-800"></strong>
                             </div>
                         </div>
                     </div>
                 </div>
 
                 <div class="border-t border-dashed border-gray-200 py-3 text-xs space-y-2">
-                    <div class="flex justify-between">
-                        <span class="text-gray-500 font-medium">Nominal Transfer:</span>
-                        <span id="struk-nominal" class="font-bold text-gray-800"></span>
+                    <div class="payment-receipt__row">
+                        <span class="text-gray-500 font-medium">Nominal Transfer</span>
+                        <span class="payment-receipt__colon" aria-hidden="true">:</span>
+                        <strong id="struk-nominal" class="text-gray-800"></strong>
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-gray-500 font-medium">Biaya Admin:</span>
-                        <span id="struk-admin" class="font-bold text-gray-800"></span>
+                    <div class="payment-receipt__row">
+                        <span class="text-gray-500 font-medium">Biaya Admin</span>
+                        <span class="payment-receipt__colon" aria-hidden="true">:</span>
+                        <strong id="struk-admin" class="text-gray-800"></strong>
                     </div>
                 </div>
 
-                <div class="border-t-2 border-gray-300 pt-3 mt-1 text-center">
-                    <p class="text-xs text-gray-500 font-bold">TOTAL BAYAR</p>
-                    <p id="struk-total" class="text-3xl font-black text-gray-900 tracking-tight mt-1"></p>
+                <div class="border-t-2 border-gray-300 pt-3 mt-1">
+                    <div class="payment-receipt__row payment-receipt__total">
+                        <span>Total Bayar</span>
+                        <span class="payment-receipt__colon" aria-hidden="true">:</span>
+                        <strong id="struk-total"></strong>
+                    </div>
                 </div>
                 <p class="text-center text-[10px] text-gray-400 font-semibold mt-2">Terima kasih telah menggunakan layanan NK JAYA CELL.</p>
             </div>
@@ -628,7 +670,7 @@
     <script src="config.js?v=20261012-catatan-struk"></script>
     <script src="site-access.js?v=20261212-site-access"></script>
     <!-- [STANDALONE] Hapus script.js karena transfer.js sudah mandiri -->
-    <script src="transfer.js?v=20261203-ewallet-min"></script>
+    <script src="transfer.js?v=20261218-receipt-layout"></script>
 
 </body>
 </html>

@@ -10,3 +10,11 @@ const SHEET_TRANSFER_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQsI
 const SHEET_ARSIP_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQsIlTEnkky4oMCaFZWr7WaL5FVGkGsEgyOUPPxKUlELUVHDCa3XNUxhOsEwTqRKm3WIMz_Sv7q45C7/pub?gid=702573697&single=true&output=csv";
 const SHEET_NAMA_PLN_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQsIlTEnkky4oMCaFZWr7WaL5FVGkGsEgyOUPPxKUlELUVHDCa3XNUxhOsEwTqRKm3WIMz_Sv7q45C7/pub?gid=1486727624&single=true&output=csv";
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyiac2XvZXwZHMXFra0YvCYYJqbhG1zCAAf0eM4wnFgNDERNRLGTriwI0CBTB99jNPr/exec";
+
+function buatIdTransaksiUnik(prefix) {
+    const timestamp = Date.now().toString(36).toUpperCase();
+    const randomId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()
+        : `${Math.random().toString(36).slice(2, 8)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
+    return `${prefix}${timestamp}${randomId}`;
+}

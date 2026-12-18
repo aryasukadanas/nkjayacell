@@ -260,6 +260,21 @@ function saveProductOrder(data) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) throw new Error('Sheet sedang menerima transaksi lain. Coba lagi sebentar.');
   try {
+    const requestedId = idTransaksi.trim().toUpperCase();
+    const transactionSheets = ['ARSIP', 'Transfer'];
+    const duplicateFound = transactionSheets.some(sheetName => {
+      const transactionSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
+      if (!transactionSheet || transactionSheet.getLastRow() <= 1) return false;
+
+      const ids = transactionSheet
+        .getRange(2, 1, transactionSheet.getLastRow() - 1, 1)
+        .getDisplayValues();
+      return ids.some(row => String(row[0] || '').trim().toUpperCase() === requestedId);
+    });
+    if (duplicateFound) {
+      throw new Error(`ID transaksi ${idTransaksi} sudah pernah digunakan. Order duplikat tidak disimpan.`);
+    }
+
     sheet.appendRow(rowData);
     SpreadsheetApp.flush();
     console.log(`Order tersimpan di ARSIP: ${idTransaksi}`);

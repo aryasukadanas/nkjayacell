@@ -273,7 +273,9 @@ async function pilihDariKontak() {
 function cekNamaPemilikRekening(nomorMentah) {
     const validArea = document.getElementById('rekening-valid');
     const namaLabel = document.getElementById('nama-pemilik-terdeteksi');
-    const rincianTujuan = document.getElementById('rincian-tujuan');
+    const rincianBank = document.getElementById('rincian-bank');
+    const rincianNorek = document.getElementById('rincian-no-rekening');
+    const rincianNama = document.getElementById('rincian-nama');
     const namaBaruBox = document.getElementById('input-nama-baru-box');
     const inputNamaBaru = document.getElementById('nama-pelanggan-baru');
 
@@ -283,7 +285,9 @@ function cekNamaPemilikRekening(nomorMentah) {
     if (cleanNorek.length < 5) {
         if (validArea) validArea.classList.add('hidden');
         if (namaBaruBox) namaBaruBox.classList.add('hidden');
-        if (rincianTujuan) rincianTujuan.innerText = "-";
+        if (rincianBank) rincianBank.innerText = bank || '-';
+        if (rincianNorek) rincianNorek.innerText = '-';
+        if (rincianNama) rincianNama.innerText = '-';
         return;
     }
 
@@ -302,7 +306,6 @@ function cekNamaPemilikRekening(nomorMentah) {
         if (namaBaruBox) {
             namaBaruBox.classList.add('hidden'); // Sembunyikan input nama manual
         }
-        if (rincianTujuan) rincianTujuan.innerText = `${bank} - ${dataKetemu.nama}`;
     } else {
         // Jika Rekening Belum Ada di Spreadsheet (Pelanggan Baru)
         if (validArea && namaLabel) {
@@ -312,12 +315,16 @@ function cekNamaPemilikRekening(nomorMentah) {
         if (namaBaruBox) {
             namaBaruBox.classList.remove('hidden'); // TAMPILKAN input nama manual
         }
-        
-        // Buat rincian dinamis mengikuti input yang diketik user
-        let namaKetik = inputNamaBaru ? inputNamaBaru.value.trim().toUpperCase() : "";
-        if (rincianTujuan) {
-            rincianTujuan.innerText = namaKetik ? `${bank} - ${namaKetik}` : `${bank} (${formatSpasiRekening(cleanNorek)})`;
-        }
+    }
+
+    const namaKetik = inputNamaBaru ? inputNamaBaru.value.trim().toUpperCase() : '';
+    if (rincianBank) rincianBank.innerText = bank || '-';
+    if (rincianNorek) rincianNorek.innerText = formatSpasiRekening(cleanNorek);
+    if (rincianNama) rincianNama.innerText = dataKetemu ? dataKetemu.nama : namaKetik || 'PELANGGAN BARU';
+    if (!dataKetemu && inputNamaBaru && !namaKetik && rincianNama) {
+        rincianNama.classList.add('payment-receipt__placeholder');
+    } else if (rincianNama) {
+        rincianNama.classList.remove('payment-receipt__placeholder');
     }
 }
 
@@ -552,7 +559,6 @@ function hitungTotal() {
     if (elRincianCatatan) elRincianCatatan.innerText = catatan;
     if (elRincianCatatanContainer) {
         elRincianCatatanContainer.classList.toggle('hidden', !catatan);
-        elRincianCatatanContainer.classList.toggle('flex', Boolean(catatan));
     }
 
     const norekValue = document.getElementById('no-rekening')?.value || "";
@@ -1176,12 +1182,12 @@ function tampilkanStruk(data) {
         judulEl.className = 'font-black text-amber-600 text-lg';
     }
 
-    // Tampilkan tanggal dan waktu sebagai dua baris terpisah di semua mode cetak.
+    // Tampilkan tanggal dan waktu terpisah di struk dan hasil cetak.
+    const tanggalStruk = document.getElementById('struk-tanggal');
     const waktuStruk = document.getElementById('struk-waktu');
     const bagianWaktu = pisahkanTanggalWaktuTransfer(data.tanggal || new Date().toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' }));
-    if (waktuStruk) {
-        waktuStruk.innerHTML = `${bagianWaktu.tanggal}<br>${bagianWaktu.waktu}`;
-    }
+    if (tanggalStruk) tanggalStruk.innerText = bagianWaktu.tanggal;
+    if (waktuStruk) waktuStruk.innerText = bagianWaktu.waktu;
     const bankTujuan = data.bank || '-';
     const noRekening = data.norek || '-';
     const namaPenerima = data.nama || '-';
@@ -1194,7 +1200,6 @@ function tampilkanStruk(data) {
     if (catatanStruk) catatanStruk.innerText = catatan;
     if (catatanContainer) {
         catatanContainer.classList.toggle('hidden', !catatan);
-        catatanContainer.classList.toggle('flex', Boolean(catatan));
     }
     
     // [NEW] Isi rincian biaya
@@ -1204,8 +1209,9 @@ function tampilkanStruk(data) {
     
     // [MODIFIKASI] Tambahkan ID Transaksi dengan tombol copy
     document.getElementById('struk-id-container').innerHTML = `
-        <div class="flex justify-between">
-            <span class="text-gray-500 font-medium">ID Transaksi:</span>
+        <div class="payment-receipt__row">
+            <span class="text-gray-500 font-medium">ID Transaksi</span>
+            <span class="payment-receipt__colon" aria-hidden="true">:</span>
             <span id="struk-id" data-editable="true" class="font-bold text-gray-800">${data.id || '-'}</span>
         </div>
     `;
@@ -1436,7 +1442,7 @@ function dataStrukTransferAktif() {
         catatan: document.getElementById('struk-catatan-container')?.classList.contains('hidden')
             ? ''
             : document.getElementById('struk-catatan')?.innerText.trim() || '',
-        tanggal: teks('struk-waktu'),
+        tanggal: [teks('struk-tanggal'), teks('struk-waktu')].filter(value => value !== '-').join(' ') || '-',
         nominal: teks('struk-nominal'),
         admin: teks('struk-admin'),
         total: teks('struk-total'),
@@ -1510,6 +1516,12 @@ function printStrukTransferBrowser(data) {
     }
     jendelaPrint.document.write(`<!doctype html><html lang="id"><head><base href="${window.location.href}"><meta charset="utf-8"><title>Struk Transfer</title><style>
         @page{size:58mm auto;margin:0}*{box-sizing:border-box}body{width:58mm;margin:0;padding:3mm;background:#fff;color:#111;font-family:Arial,sans-serif;font-size:11px}#struk-content{width:100%;padding:0;background:#fff}button{display:none!important}.hidden{display:none!important}.text-center{text-align:center}.flex{display:flex}.justify-between{justify-content:space-between}.text-right{text-align:right}.font-black,.font-bold{font-weight:700}.text-gray-500,.text-gray-400{color:#666}.text-gray-800,.text-gray-900{color:#111}.border-t,.border-t-2{border-top:1px dashed #888;margin-top:8px;padding-top:8px}.border-t-2{border-top:2px solid #333}.space-y-2>*+*{margin-top:5px}.space-y-2\.5>*+*{margin-top:6px}.space-y-3>*+*{margin-top:7px}.pt-1{padding-top:4px}.pt-3{padding-top:8px}.pb-4{padding-bottom:8px}.mt-1{margin-top:4px}.mt-2{margin-top:6px}.mb-4{margin-bottom:8px}.p-6,.p-4{padding:0}.text-xs{font-size:11px}.text-3xl{font-size:18px}.leading-relaxed{line-height:1.35}.tracking-tight,.tracking-widest{letter-spacing:normal}@media print{body{padding:3mm}}
+    </style><style>
+        .payment-receipt__row,.payment-receipt__total{display:grid;grid-template-columns:minmax(0,.9fr) 4px minmax(0,1.1fr);column-gap:4px;align-items:start}
+        .payment-receipt__row>:last-child:not(.payment-receipt__colon),.payment-receipt__total>:last-child:not(.payment-receipt__colon){min-width:0;text-align:left;overflow-wrap:anywhere}
+        .payment-receipt__colon{font-weight:700}
+        .payment-receipt__account{font-family:monospace}
+        #struk-catatan-container.hidden{display:none!important}
     </style></head><body>${salinanStruk.outerHTML}</body></html>`);
     jendelaPrint.document.close();
     jendelaPrint.focus();

@@ -112,7 +112,7 @@ function doPost(e) {
 
       const idTransaksi = firstRequestValue_(data, [
         'id_transaksi', 'id_trx', 'id'
-      ]) || 'TRF-FALLBACK-' + Date.now();
+      ]) || 'TRF-FALLBACK-' + Utilities.getUuid();
       const nominal = parseRequestAmount_(firstRequestValue_(data, ['nominal', 'harga_asli']));
       const namaPengirim = firstRequestValue_(data, ['nama_pengirim']);
       const nikPengirim = firstRequestValue_(data, ['nik_pengirim']);
@@ -176,7 +176,7 @@ function doPost(e) {
 
       const idTransaksi = firstRequestValue_(data, [
         'id_transaksi', 'id_trx', 'id'
-      ]) || 'NKJ-FALLBACK-' + Date.now();
+      ]) || 'NKJ-FALLBACK-' + Utilities.getUuid();
 
       const rowData = [
         idTransaksi,
@@ -341,11 +341,33 @@ function appendRequestRow_(sheet, rowData) {
   }
 
   try {
+    const idTransaksi = normalizeTransactionId_(rowData[0]);
+    if (!idTransaksi) throw new Error('ID transaksi wajib diisi.');
+
+    const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+    const transactionSheets = ['ARSIP', 'Transfer'];
+    const duplicateFound = transactionSheets.some(sheetName => {
+      const transactionSheet = spreadsheet.getSheetByName(sheetName);
+      if (!transactionSheet || transactionSheet.getLastRow() <= 1) return false;
+
+      const ids = transactionSheet
+        .getRange(2, 1, transactionSheet.getLastRow() - 1, 1)
+        .getDisplayValues();
+      return ids.some(row => normalizeTransactionId_(row[0]) === idTransaksi);
+    });
+    if (duplicateFound) {
+      throw new Error(`ID transaksi ${idTransaksi} sudah pernah digunakan. Transaksi duplikat tidak disimpan.`);
+    }
+
     sheet.appendRow(rowData);
     SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
   }
+}
+
+function normalizeTransactionId_(value) {
+  return String(value == null ? '' : value).trim().toUpperCase();
 }
 
 function redactRequestData_(data) {
