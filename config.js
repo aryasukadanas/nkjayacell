@@ -13,8 +13,9 @@ const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyiac2XvZXwZHMXFra0Y
 
 function buatIdTransaksiUnik(prefix) {
     const timestamp = Date.now().toString(36).toUpperCase();
-    const randomId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()
-        : `${Math.random().toString(36).slice(2, 8)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
+    const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const randomId = typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function'
+        ? Array.from(crypto.getRandomValues(new Uint8Array(10)), value => alphabet[value % alphabet.length]).join('')
+        : Array.from({ length: 10 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
     return `${prefix}${timestamp}${randomId}`;
 }
