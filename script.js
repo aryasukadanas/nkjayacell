@@ -76,6 +76,7 @@ let petaJumlahDayaPelangganPLN = {};
 let petaJumlahDayaPLNBerdasarkanNominal = {};
 let dataStrukAktif = null;
 let notifikasiPromoDikirim = new Set();
+let orderProdukDalamProses = false;
 
 function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
@@ -1634,6 +1635,9 @@ function simpanOrderKeSpreadsheet(dataSimpan) {
 }
 
 async function kirimTransaksiKeSheetDanWA(noHp, statusLabel) {
+    if (orderProdukDalamProses) return;
+    orderProdukDalamProses = true;
+
     const btn = document.getElementById('btn-checkout');
     const txtAsli = btn ? btn.innerHTML : "";
     if(btn) {
@@ -1652,7 +1656,7 @@ async function kirimTransaksiKeSheetDanWA(noHp, statusLabel) {
     const hargaFinal = keranjangBelanja.hargaDenganKodeUnik ? keranjangBelanja.hargaDenganKodeUnik : keranjangBelanja.harga;
 
     // [FIX] Susun data sesuai format yang diharapkan oleh Apps Script doPost
-    const idTransaksi = 'NKJ' + Date.now().toString().slice(-7);
+    const idTransaksi = buatIdTransaksiUnik('NKJ');
     const dataSimpan = {
         id_transaksi: idTransaksi,
         tanggal: waktuMks,
@@ -1706,6 +1710,7 @@ async function kirimTransaksiKeSheetDanWA(noHp, statusLabel) {
             btn.innerHTML = txtAsli;
             btn.disabled = false;
         }
+        orderProdukDalamProses = false;
         window.alert(`Order belum berhasil disimpan ke spreadsheet. ID transaksi: ${idTransaksi}. Periksa koneksi lalu coba lagi.`);
         return;
     }
@@ -1736,6 +1741,7 @@ async function kirimTransaksiKeSheetDanWA(noHp, statusLabel) {
         }
         tutupModalKeranjang();
     }
+    orderProdukDalamProses = false;
 }
 
 // FUNGSI SLIDER BANNER (KHUSUS UNTUK INDEX.HTML)

@@ -134,9 +134,10 @@ async function fetchTarifAdminBank() {
         databasePelangganSheet = rowsPelanggan.flatMap(row => {
             if (!row.trim()) return null;
             const cols = parseCSVRow(row);
-            return [[0, 1], [4, 5]].map(([nomorIndex, namaIndex]) => ({
+            return [[0, 1, 2], [4, 5, 6]].map(([nomorIndex, namaIndex, bankIndex]) => ({
                 norek: cols[nomorIndex]?.replace(/\D/g, '').trim(),
-                nama: cols[namaIndex]?.replace(/"/g, '').trim().toUpperCase()
+                nama: cols[namaIndex]?.replace(/"/g, '').trim().toUpperCase(),
+                bank: cols[bankIndex]?.replace(/"/g, '').trim().toUpperCase()
             }));
         }).flat().filter(item => item && item.norek && item.nama);
         console.log("Database Nama Rekening dimuat:", databasePelangganSheet.length, "entri.");
@@ -158,6 +159,7 @@ async function fetchTarifAdminBank() {
             renderDaftarBank();
         }
     }
+    cekNamaPemilikRekening(document.getElementById('no-rekening')?.value || '');
     perbaruiBadgeRiwayatTransfer();
 }
 
@@ -275,7 +277,7 @@ function cekNamaPemilikRekening(nomorMentah) {
     const namaBaruBox = document.getElementById('input-nama-baru-box');
     const inputNamaBaru = document.getElementById('nama-pelanggan-baru');
 
-    const bank = document.getElementById('bank-tujuan')?.value || "";
+    let bank = document.getElementById('bank-tujuan')?.value || "";
     const cleanNorek = nomorMentah.replace(/\s+/g, '').replace(/\D/g, '');
 
     if (cleanNorek.length < 5) {
@@ -288,6 +290,10 @@ function cekNamaPemilikRekening(nomorMentah) {
     const dataKetemu = databasePelangganSheet.find(p => p.norek === cleanNorek);
 
     if (dataKetemu) {
+        if (dataKetemu.bank) {
+            bank = pilihBankRekeningOtomatis(dataKetemu.bank) || dataKetemu.bank;
+        }
+
         // Jika Rekening Sudah Terdaftar di Spreadsheet
         if (validArea && namaLabel) {
             namaLabel.innerText = dataKetemu.nama;
@@ -313,6 +319,34 @@ function cekNamaPemilikRekening(nomorMentah) {
             rincianTujuan.innerText = namaKetik ? `${bank} - ${namaKetik}` : `${bank} (${formatSpasiRekening(cleanNorek)})`;
         }
     }
+}
+
+function pilihBankRekeningOtomatis(jenisBank) {
+    const selectEl = document.getElementById('bank-tujuan');
+    const jenisNormal = String(jenisBank || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!selectEl || !jenisNormal) return '';
+
+    const bankDipilih = selectEl.tomselect ? selectEl.tomselect.getValue() : selectEl.value;
+    const bankDipilihNormal = String(bankDipilih || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (bankDipilihNormal === jenisNormal) return bankDipilih;
+
+    const bankTerdaftar = databaseAdminBank.find(item =>
+        String(item.bank || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '') === jenisNormal
+    );
+    if (!bankTerdaftar) return '';
+
+    if (selectEl.tomselect) {
+        selectEl.tomselect.setValue(bankTerdaftar.bank, true);
+    } else {
+        const option = Array.from(selectEl.options).find(item =>
+            String(item.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '') === jenisNormal
+        );
+        if (!option) return '';
+        selectEl.value = option.value;
+    }
+
+    hitungTotal();
+    return selectEl.tomselect ? selectEl.tomselect.getValue() : selectEl.value;
 }
 
 /**
@@ -988,10 +1022,14 @@ function closeAlert() {
     if (target) window.setTimeout(() => target.focus(), 0);
 }
 
+let transferSedangDiproses = false;
+
 /**
  * [FIX] Memproses transaksi dan mengirimkan data akhir ke WhatsApp Admin (ANTI DOUBLE-CLICK + ANIMASI)
  */
 async function prosesTransfer() {
+    if (transferSedangDiproses) return;
+
     const bankEl = document.getElementById('bank-tujuan');
     const norekEl = document.getElementById('no-rekening');
     const nominalEl = document.getElementById('nominal-transfer');
@@ -1047,6 +1085,8 @@ async function prosesTransfer() {
         namaPemilik = namaKetik; // Setel nama hasil ketikan manual pelanggan
     }
 
+    transferSedangDiproses = true;
+
     // --- MULAI KUNCI TOMBOL & ANIMASI ---
     const btnTransfer = document.querySelector('button[onclick="prosesTransfer()"]');
     if (btnTransfer) {
@@ -1056,7 +1096,7 @@ async function prosesTransfer() {
         btnTransfer.style.cursor = "not-allowed";
     }
 
-    const idTransaksi = 'TRF' + Date.now().toString().slice(-7);
+    const idTransaksi = buatIdTransaksiUnik('TRF');
     let pesan = `✨ *NK JAYA CELL - TRANSFER BANK* ✨
 ==================================
 *ID Transaksi: ${idTransaksi}*
@@ -1079,10 +1119,7 @@ ${identitasPengirim ? `🪪 *IDENTITAS PENGIRIM*\n• Nama Pengirim : ${identita
 
 _Mohon segera diproses ya, terima kasih!_ 🙏✨`;
     
-    // Simpan ke Google Sheets di latar belakang agar WhatsApp terbuka tanpa menunggu server.
-    simpanKeSpreadsheet(idTransaksi, namaPemilik, catatan, identitasPengirim).catch(error => {
-        console.error("Gagal menyimpan transfer ke Google Sheets:", error);
-    });
+    const penyimpananTransaksi = simpanKeSpreadsheet(idTransaksi, namaPemilik, catatan, identitasPengirim);
     simpanKeRiwayat(idTransaksi, bank, norekDenganSpasi, namaPemilik, nominal, admin, catatan);
 
     const url = `https://wa.me/${WA_ADMIN}?text=${encodeURIComponent(pesan)}`;
@@ -1097,11 +1134,22 @@ _Mohon segera diproses ya, terima kasih!_ 🙏✨`;
     if(namaPelangganEl) namaPelangganEl.innerText = "-";
     hitungTotal();
 
-    if (btnTransfer) {
-        btnTransfer.disabled = false;
-        btnTransfer.innerHTML = `<i class="fab fa-whatsapp text-lg"></i> KIRIM DATA TRANSFER KE ADMIN`;
-        btnTransfer.style.opacity = "1";
-        btnTransfer.style.cursor = "pointer";
+    try {
+        const idTersimpan = await penyimpananTransaksi;
+        if (idTersimpan !== idTransaksi) {
+            throw new Error('Server tidak mengonfirmasi penyimpanan transaksi.');
+        }
+    } catch (error) {
+        console.error("Gagal menyimpan transfer ke Google Sheets:", error);
+        window.alert(`Transaksi ${idTransaksi} tidak berhasil disimpan. Jangan kirim ulang sebelum memeriksa riwayat transaksi.`);
+    } finally {
+        transferSedangDiproses = false;
+        if (btnTransfer) {
+            btnTransfer.disabled = false;
+            btnTransfer.innerHTML = `<i class="fab fa-whatsapp text-lg"></i> KIRIM DATA TRANSFER KE ADMIN`;
+            btnTransfer.style.opacity = "1";
+            btnTransfer.style.cursor = "pointer";
+        }
     }
 }
 /**
@@ -1538,18 +1586,26 @@ async function simpanKeSpreadsheet(idTransaksi, namaFinalDariForm, catatanPesanP
             body: formData
         });
 
-        const result = await response.json();
+        const responseText = (await response.text()).trim();
+        let result = responseText;
+        try {
+            result = JSON.parse(responseText);
+        } catch {
+            // Apps Script returns plain text for server-side errors.
+        }
 
         if (result && result.status === "sukses") {
             console.log(`✅ Berhasil terekam di Google Sheets dengan ID: ${result.id_transaksi}`);
             return result.id_transaksi;
         } else {
-            console.error("❌ Gagal ke Google Sheets (Respons Server):", result ? result.message : "Respons tidak valid");
-            return null;
+            const message = result && typeof result === 'object'
+                ? result.message || result.error || JSON.stringify(result)
+                : result || "Respons tidak valid";
+            throw new Error(message || 'Server tidak mengonfirmasi penyimpanan transaksi.');
         }
     } catch (error) {
         console.error("❌ Gagal ke Google Sheets (Error Fetch):", error);
-        return null;
+        throw error;
     }
 }
 
